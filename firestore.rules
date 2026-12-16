@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner' &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isAdminOrStaff(requiredPermission) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true &&
+        (
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner' ||
+          requiredPermission in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions
+        );
+    }
+
+    // Public read-only published storefront collections
+    match /websiteSettings/published { allow read: if true; allow write: if isOwner(); }
+    match /pages/{id} { allow read: if resource.data.status == 'published' || isAdminOrStaff('pages'); allow write: if isAdminOrStaff('pages'); }
+    match /pageSections/{id} { allow read: if resource.data.published == true || isAdminOrStaff('builder'); allow write: if isAdminOrStaff('builder'); }
+    match /products/{id} { allow read: if resource.data.status == 'published' || isAdminOrStaff('products'); allow write: if isAdminOrStaff('products'); }
+    match /categories/{id} { allow read: if true; allow write: if isAdminOrStaff('products'); }
+    match /themes/{id} { allow read: if true; allow write: if isAdminOrStaff('themes'); }
+    match /buttons/{id} { allow read: if true; allow write: if isAdminOrStaff('buttons'); }
+    match /reviews/{id} { allow read: if resource.data.status == 'published' || isAdminOrStaff('reviews'); allow write: if isAdminOrStaff('reviews'); }
+    match /demoReviews/{id} { allow read: if true; allow write: if isAdminOrStaff('reviews'); }
+    match /salesPopups/{id} { allow read: if resource.data.enabled == true || isAdminOrStaff('popups'); allow write: if isAdminOrStaff('popups'); }
+    match /demoPopups/{id} { allow read: if resource.data.enabled == true || isAdminOrStaff('popups'); allow write: if isAdminOrStaff('popups'); }
+    match /offers/{id} { allow read: if resource.data.active == true || isAdminOrStaff('offers'); allow write: if isAdminOrStaff('offers'); }
+    match /media/{id} { allow read: if resource.data.visibility == 'public' || isAdminOrStaff('media'); allow write: if isAdminOrStaff('media'); }
+
+    // Sensitive & server-only collections — NEVER writable by clients, payment secrets NEVER readable by browser
+    match /paymentSecrets/{id} { allow read, write: if false; }
+    match /paymentConfigurations/{id} { allow read: if isOwner(); allow write: if false; }
+    match /orders/{id} { allow read: if isAdminOrStaff('orders'); allow write: if false; }
+    match /payments/{id} { allow read: if isAdminOrStaff('orders'); allow write: if false; }
+    match /webhookEvents/{id} { allow read: if isOwner(); allow write: if false; }
+    match /deliveryRecords/{id} { allow read: if isAdminOrStaff('delivery'); allow write: if false; }
+    match /downloadPermissions/{id} { allow read, write: if false; }
+    match /customers/{id} { allow read: if isAdminOrStaff('customers'); allow write: if isAdminOrStaff('customers'); }
+    match /coupons/{id} { allow read: if isAdminOrStaff('offers'); allow write: if isAdminOrStaff('offers'); }
+    match /admins/{id} { allow read: if isOwner() || (isSignedIn() && request.auth.uid == id); allow write: if false; }
+    match /adminSessions/{id} { allow read: if isOwner(); allow write: if false; }
+    match /auditLogs/{id} { allow read: if isOwner(); allow write: if false; }
+    match /websiteDrafts/{id} { allow read, write: if isAdminOrStaff('builder'); }
+    match /websiteVersions/{id} { allow read, write: if isAdminOrStaff('builder'); }
+    match /marketingSettings/{id} { allow read, write: if isAdminOrStaff('marketing'); }
+    match /backups/{id} { allow read, write: if isOwner(); }
+    match /systemLogs/{id} { allow read: if isOwner(); allow write: if false; }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,42 @@
+body {
+  margin: 0;
+  font-family: Inter, system-ui, sans-serif;
+  background: #0B1020;
+  color: #FFFFFF;
+}
+.hero {
+  max-width: 760px;
+  margin: 64px auto;
+  padding: 32px;
+  text-align: center;
+  background: #131B33;
+  border-radius: 16px;
+  border: 1px solid #263048;
+}
+.badge {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.25);
+  color: #C4B5FD;
+  font-size: 12px;
+  font-weight: 700;
+}
+h1 { font-size: 2.2rem; margin: 16px 0 12px; }
+p { color: #CBD5E1; line-height: 1.6; }
+.price-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+.price { font-size: 1.75rem; font-weight: 800; color: #FACC15; }
+.buy-btn {
+  background: #22C55E;
+  color: #FFFFFF;
+  padding: 14px 28px;
+  border-radius: 12px;
+  text-decoration: none;
+  font-weight: 700;
+}

@@ -1,0 +1,69 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import fs from 'node:fs';
+import path from 'node:path';
+import { CONFIG, PUBLIC_MEDIA_DIR, ROOT_DIR } from './config.js';
+import { ensureSeedData } from './db/seed.js';
+import { adminRouter } from './routes/admin.js';
+import { authRouter } from './routes/auth.js';
+import { paymentsRouter } from './routes/payments.js';
+import { publicRouter } from './routes/public.js';
+import { themesRouter } from './routes/themes.js';
+
+export function createApp() {
+  ensureSeedData();
+  const app = express();
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false
+    })
+  );
+  app.use(
+    cors({
+      origin: [CONFIG.frontendUrl, 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4000'],
+      credentials: true
+    })
+  );
+  app.use(cookieParser());
+
+  // Webhooks need raw body; mount paymentsRouter before global json parser ONLY for webhooks or parse json for rest
+  app.use((req, res, next) => {
+    if (req.originalUrl.startsWith('/api/payments/webhooks/')) {
+      next();
+    } else {
+      express.json({ limit: '10mb' })(req, res, next);
+    }
+  });
+
+  // Public media static serving (NEVER serves private-products!)
+  app.use('/media', express.static(PUBLIC_MEDIA_DIR));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'framekit-api', version: '2.0.0' });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/public', publicRouter);
+  app.use('/api/admin/themes', themesRouter);
+  app.use('/api/admin', adminRouter);
+  app.use('/api/payments', paymentsRouter);
+
+  // Serve built frontend in production if present
+  const distDir = path.join(ROOT_DIR, 'frontend', 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/media/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  return app;
+}

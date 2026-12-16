@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  --fk-sidebar: #0F1130;
+  --fk-builder-sidebar: #0E0D30;
+  --fk-collapsed-sidebar: #0D0E26;
+  --fk-bg: #FEFEFE;
+  --fk-card: #FDFDFD;
+  --fk-nav-active: #8543F8;
+  --fk-btn-dashboard: #6722DD;
+  --fk-btn-builder: #671BE1;
+  --fk-btn-settings: #6812F0;
+  --fk-accent: #7C3AED;
+  --fk-success: #22C55E;
+  --fk-text: #0F1028;
+  --fk-text-secondary: #64748B;
+  --fk-border: #E2E8F0;
+  --fk-soft-bg: #F8F9FC;
+  --fk-warning: #F59E0B;
+  --fk-error: #EF4444;
+}
+
+body {
+  font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  background-color: var(--fk-bg);
+  color: var(--fk-text);
+  overflow-x: hidden;
+}
+
+.font-jakarta {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif;
+}
+
+.fk-nav-active {
+  background: linear-gradient(90deg, #8543F8 0%, #6722DD 100%);
+  box-shadow: 0 6px 18px rgba(133, 67, 248, 0.35);
+}
+
+.fk-card {
+  background-color: #FDFDFD;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 16, 40, 0.04);
+}
+
+@keyframes fk-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fk-in {
+  animation: fk-fade-in 0.2s ease-out;
+}

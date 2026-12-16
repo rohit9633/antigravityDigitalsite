@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+backend/data/
+data/
+*.db
+*.sqlite
+*.sqlite-journal
+*.log
+.firebase/
+firebase-debug.log
+framekit-release.zip

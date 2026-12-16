@@ -1,0 +1,17 @@
+{
+  "name": "Creator Minimal Pro (Sample Theme)",
+  "version": "1.0.0",
+  "author": "Framekit Sample Studio",
+  "description": "Compatible sample custom HTML/CSS theme for Framekit ZIP import.",
+  "editableFields": {
+    "heroHeading": "[data-fk=\"hero-heading\"]",
+    "heroDescription": "[data-fk=\"hero-description\"]",
+    "priceText": "[data-fk=\"price\"]",
+    "buyButton": "[data-fk=\"buy-button\"]"
+  },
+  "colors": {
+    "primary": "#7C3AED",
+    "cta": "#22C55E",
+    "background": "#0B1020"
+  }
+}
