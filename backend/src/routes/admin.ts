@@ -252,7 +252,10 @@ adminRouter.post('/buttons', requirePermission('buttons'), (req: AuthedRequest, 
     openInNewTab: Boolean(body.openInNewTab ?? existing?.openInNewTab ?? true),
     enabled: Boolean(body.enabled ?? existing?.enabled ?? true),
     overrideGlobal: Boolean(body.overrideGlobal ?? existing?.overrideGlobal),
-    clicks: existing?.clicks || 0
+    clicks: existing?.clicks || 0,
+    scheduledAt: body.scheduledAt !== undefined ? body.scheduledAt : existing?.scheduledAt || '',
+    expiresAt: body.expiresAt !== undefined ? body.expiresAt : existing?.expiresAt || '',
+    updatedAt: new Date().toISOString()
   };
   setDoc('buttons', id, saved);
   writeAuditLog(req.admin!.email, 'button_saved', 'buttons', { id }, req.ip || '');
@@ -268,10 +271,13 @@ adminRouter.post('/buttons/global-apply', requirePermission('buttons'), (req: Au
     applyToAll,
     scope = 'all',
     targetProductId,
+    selectedButtonIds,
+    scheduledAt,
+    clearUrl = false,
     confirmPriceMismatch = false
   } = req.body || {};
 
-  if (redirectUrl) {
+  if (redirectUrl && !clearUrl) {
     const check = validateHttpUrl(String(redirectUrl));
     if (!check.valid) {
       res.status(400).json({ error: check.error });
@@ -280,11 +286,16 @@ adminRouter.post('/buttons/global-apply', requirePermission('buttons'), (req: Au
   }
 
   const buttons = listDocs<ButtonConfig>('buttons');
-  const purchaseButtons = buttons.filter((b) => b.role === 'purchase_cta' && !b.overrideGlobal);
+  const hasSelection = Array.isArray(selectedButtonIds) && selectedButtonIds.length > 0;
+  const selectedSet = new Set<string>(hasSelection ? selectedButtonIds.map(String) : []);
+
+  const purchaseButtons = buttons.filter((b) =>
+    hasSelection ? selectedSet.has(b.id) : b.role === 'purchase_cta' && !b.overrideGlobal
+  );
   const distinctProducts = new Set(purchaseButtons.map((b) => b.productId));
 
   // Warn if a global external URL would send multiple differently priced products to the same fixed-amount checkout link
-  if (applyToAll && scope === 'all' && distinctProducts.size > 1 && !confirmPriceMismatch) {
+  if (!clearUrl && (applyToAll || hasSelection) && scope === 'all' && distinctProducts.size > 1 && !confirmPriceMismatch) {
     const products = listDocs<ProductItem>('products').filter((p) => distinctProducts.has(p.id));
     const distinctPrices = new Set(products.map((p) => p.sellingPrice));
     if (distinctPrices.size > 1) {
@@ -299,31 +310,41 @@ adminRouter.post('/buttons/global-apply', requirePermission('buttons'), (req: Au
   }
 
   let updatedCount = 0;
+  const nowIso = new Date().toISOString();
   for (const btn of buttons) {
-    const matchesScope =
-      btn.role === 'purchase_cta' &&
-      !btn.overrideGlobal &&
-      (applyToAll || scope === 'all' || (scope === 'product' && btn.productId === targetProductId) || btn.id === 'btn-hero-buy');
+    const matchesScope = hasSelection
+      ? selectedSet.has(btn.id)
+      : btn.role === 'purchase_cta' &&
+        !btn.overrideGlobal &&
+        (applyToAll || scope === 'all' || (scope === 'product' && btn.productId === targetProductId) || btn.id === 'btn-hero-buy');
 
     if (matchesScope) {
       if (text) btn.text = String(text);
-      if (redirectUrl) btn.redirectUrl = String(redirectUrl);
+      if (clearUrl) {
+        btn.redirectUrl = '';
+      } else if (redirectUrl) {
+        btn.redirectUrl = String(redirectUrl);
+      }
       if (backgroundColor) btn.backgroundColor = String(backgroundColor);
       if (typeof openInNewTab === 'boolean') btn.openInNewTab = openInNewTab;
+      if (scheduledAt !== undefined) btn.scheduledAt = String(scheduledAt || '');
+      btn.updatedAt = nowIso;
       setDoc('buttons', btn.id, btn);
       updatedCount += 1;
     }
   }
 
   // Also sync redirectGateway metadata when applyToAll is true
-  const gw = getGatewayPublicConfig();
-  if (text) gw.redirectGateway.buttonText = String(text);
-  if (redirectUrl) gw.redirectGateway.redirectUrl = String(redirectUrl);
-  if (typeof openInNewTab === 'boolean') gw.redirectGateway.openInNewTab = openInNewTab;
-  gw.redirectGateway.applyToAllBuyButtons = Boolean(applyToAll);
-  setDoc('paymentConfig', 'default', gw);
+  if (!hasSelection && !clearUrl) {
+    const gw = getGatewayPublicConfig();
+    if (text) gw.redirectGateway.buttonText = String(text);
+    if (redirectUrl) gw.redirectGateway.redirectUrl = String(redirectUrl);
+    if (typeof openInNewTab === 'boolean') gw.redirectGateway.openInNewTab = openInNewTab;
+    gw.redirectGateway.applyToAllBuyButtons = Boolean(applyToAll);
+    setDoc('paymentConfig', 'default', gw);
+  }
 
-  writeAuditLog(req.admin!.email, 'global_buttons_updated', 'buttons', { updatedCount }, req.ip || '');
+  writeAuditLog(req.admin!.email, 'global_buttons_updated', 'buttons', { updatedCount, hasSelection, clearUrl }, req.ip || '');
   res.json({ ok: true, updatedCount, buttons: listDocs<ButtonConfig>('buttons') });
 });
 

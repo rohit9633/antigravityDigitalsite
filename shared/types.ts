@@ -197,6 +197,9 @@ export interface ButtonConfig {
   enabled: boolean;
   overrideGlobal: boolean;
   clicks: number;
+  scheduledAt?: string;
+  expiresAt?: string;
+  updatedAt?: string;
 }
 
 export interface GatewayPublicConfig {

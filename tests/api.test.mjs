@@ -121,6 +121,33 @@ test('04. Global Buy Now button update triggers price-mismatch warning then appl
   });
   assert.equal(applied.status, 200);
   assert.ok(applied.data.updatedCount >= 4);
+
+  // Select specific button with Date & Time schedule and Clear URL action
+  const scheduled = await req('/api/admin/buttons/global-apply', {
+    method: 'POST',
+    body: JSON.stringify({
+      selectedButtonIds: ['btn-header-buy'],
+      redirectUrl: 'https://rzp.io/rzp/oXtrwnC',
+      scheduledAt: '2026-12-20T18:30',
+      confirmPriceMismatch: true
+    })
+  });
+  assert.equal(scheduled.status, 200);
+  assert.equal(scheduled.data.updatedCount, 1);
+  const headerBtn = scheduled.data.buttons.find((b) => b.id === 'btn-header-buy');
+  assert.equal(headerBtn.scheduledAt, '2026-12-20T18:30');
+  assert.ok(headerBtn.updatedAt);
+
+  const cleared = await req('/api/admin/buttons/global-apply', {
+    method: 'POST',
+    body: JSON.stringify({
+      selectedButtonIds: ['btn-header-buy'],
+      clearUrl: true,
+      confirmPriceMismatch: true
+    })
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.data.buttons.find((b) => b.id === 'btn-header-buy').redirectUrl, '');
 });
 
 test('05. Payment Gateway Div 02 redirect & Div 01 strict verification (no fake success)', async () => {
