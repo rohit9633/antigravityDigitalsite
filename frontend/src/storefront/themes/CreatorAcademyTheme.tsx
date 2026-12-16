@@ -56,18 +56,18 @@ export function CountdownPill({ expiresOn, title }: { expiresOn: string; title?:
 
 export function CreatorAcademyTheme({ sections, products, buttons, reviews, offers, settings, onBuyClick }: ThemeProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const primaryProduct = products[0];
+  const byType = (type: string) => sections.find((s) => s.type === type && s.visible);
+  const ann = byType('announcement');
+  const hdr = byType('header');
+  const hero = byType('hero');
+  const primaryProduct =
+    products.find((p) => p.id === (hero?.content.productId || 'prod-youtube-mastery')) || products[0];
   const heroBtn = buttons.find((b) => b.id === 'btn-hero-buy') || buttons[0];
   const headerBtn = buttons.find((b) => b.id === 'btn-header-buy') || heroBtn;
   const pricingBtn = buttons.find((b) => b.id === 'btn-pricing-buy') || heroBtn;
   const finalBtn = buttons.find((b) => b.id === 'btn-final-buy') || heroBtn;
   const stickyBtn = buttons.find((b) => b.id === 'btn-sticky-mobile-buy') || heroBtn;
   const activeOffer = offers.find((o) => o.countdownEnabled);
-
-  const byType = (type: string) => sections.find((s) => s.type === type && s.visible);
-  const ann = byType('announcement');
-  const hdr = byType('header');
-  const hero = byType('hero');
   const highlights = byType('highlights');
   const prob = byType('problem-solution');
   const benefits = byType('benefits');
