@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Search
 } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { exportToCsv } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
 
@@ -64,11 +64,9 @@ export function DeliveryPage() {
   const [tab, setTab] = useState<'tracker' | 'permissions' | 'logs' | 'emails'>('tracker');
   const [trackerQuery, setTrackerQuery] = useState('');
   const [methodFilter, setMethodFilter] = useState('all');
-  const [toast, setToast] = useState('');
 
   const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 3000);
+    emitAdminChangePopup(m);
   };
 
   const loadData = async () => {
@@ -91,13 +89,11 @@ export function DeliveryPage() {
   const handleRevoke = async (token: string) => {
     await apiFetch(`/api/admin/delivery/${token}/revoke`, { method: 'POST' });
     await loadData();
-    showToast('Download access revoked');
   };
 
   const handleResend = async (orderId: string) => {
     await apiFetch(`/api/admin/delivery/${orderId}/resend`, { method: 'POST' });
     await loadData();
-    showToast('Delivery email queued / resent');
   };
 
   const filteredTracker = permissions.filter((p) => {
@@ -114,12 +110,6 @@ export function DeliveryPage() {
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Automatic Product Delivery</h1>

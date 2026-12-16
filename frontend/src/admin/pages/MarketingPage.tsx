@@ -22,12 +22,6 @@ export function MarketingPage() {
     trafficSources: Array<{ source: string; count: number }>;
     devices: Array<{ device: string; count: number }>;
   } | null>(null);
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 2800);
-  };
 
   useEffect(() => {
     apiFetch<{ marketing: MarketingSettings; analytics: typeof analytics }>('/api/admin/marketing').then((res) => {
@@ -39,19 +33,12 @@ export function MarketingPage() {
   const handleSave = async () => {
     if (!settings) return;
     await apiFetch('/api/admin/marketing', { method: 'PUT', body: JSON.stringify(settings) });
-    showToast('Marketing & tracking settings saved!');
   };
 
   if (!settings) return null;
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Marketing & Analytics</h1>

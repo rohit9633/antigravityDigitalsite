@@ -14,7 +14,7 @@ import {
   X
 } from 'lucide-react';
 import type { ButtonConfig, ProductItem } from '../../../../shared/types';
-import { apiFetch, ApiError } from '../../lib/api';
+import { apiFetch, ApiError, emitAdminChangePopup } from '../../lib/api';
 
 function formatDateTime(iso?: string) {
   if (!iso) return '—';
@@ -42,11 +42,9 @@ export function ButtonManagerPage() {
   const [mismatchWarning, setMismatchWarning] = useState<{ warning: string; affectedCount: number } | null>(null);
   const [selectedBtn, setSelectedBtn] = useState<ButtonConfig | null>(null);
   const [nowClock, setNowClock] = useState(() => new Date());
-  const [toast, setToast] = useState('');
 
   const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 3200);
+    emitAdminChangePopup(m);
   };
 
   useEffect(() => {
@@ -109,11 +107,6 @@ export function ButtonManagerPage() {
       );
       setMismatchWarning(null);
       setButtons(res.buttons);
-      showToast(
-        clearUrl
-          ? `Cleared URL on ${res.updatedCount} button(s)!`
-          : `Applied changes to ${res.updatedCount} button(s)!`
-      );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.data?.requiresConfirmation) {
         setMismatchWarning({
@@ -133,7 +126,6 @@ export function ButtonManagerPage() {
     });
     setSelectedBtn(null);
     await loadData();
-    showToast(`Saved button "${btn.name}"`);
   };
 
   const handleCreateNew = async () => {
@@ -151,19 +143,12 @@ export function ButtonManagerPage() {
       })
     });
     await loadData();
-    showToast('New purchase button created');
   };
 
   const allSelected = buttons.length > 0 && selectedIds.length === buttons.length;
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Universal Button Manager</h1>

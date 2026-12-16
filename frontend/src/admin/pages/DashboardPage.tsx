@@ -24,7 +24,7 @@ import {
   Wallet
 } from 'lucide-react';
 import type { ButtonConfig, ThemeDefinition } from '../../../../shared/types';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
 
@@ -85,7 +85,6 @@ export function DashboardPage() {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'reports'>('overview');
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState('');
   const [publishing, setPublishing] = useState(false);
 
   // Right-side Quick Edit Buy Now Button state
@@ -97,8 +96,7 @@ export function DashboardPage() {
   const [savingBtn, setSavingBtn] = useState(false);
 
   const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3200);
+    emitAdminChangePopup(msg);
   };
 
   const loadDashboard = async (r = range) => {
@@ -128,7 +126,6 @@ export function DashboardPage() {
         method: 'POST',
         body: JSON.stringify({ pageSlug: 'home' })
       });
-      showToast('Published live store changes!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Publish failed');
     } finally {
@@ -140,7 +137,6 @@ export function DashboardPage() {
     try {
       await apiFetch(`/api/admin/themes/${themeId}/activate`, { method: 'POST' });
       await loadDashboard(range);
-      showToast('Theme activated across your storefront!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Theme activation failed');
     }
@@ -160,7 +156,6 @@ export function DashboardPage() {
           confirmPriceMismatch: true
         })
       });
-      showToast(applyToAll ? 'Updated all Buy Now buttons!' : 'Primary Buy Now button saved!');
       await loadDashboard(range);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save button');
@@ -198,12 +193,6 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-4">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium border border-[#8543F8]/40">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-col xl:flex-row gap-6 items-start">
         {/* CENTER AREA */}
         <div className="flex-1 min-w-0 w-full space-y-5">

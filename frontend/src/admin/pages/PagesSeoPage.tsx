@@ -17,12 +17,6 @@ interface PageItem {
 export function PagesSeoPage() {
   const [pages, setPages] = useState<PageItem[]>([]);
   const [editing, setEditing] = useState<PageItem | null>(null);
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 2800);
-  };
 
   const loadPages = async () => {
     const res = await apiFetch<{ pages: PageItem[] }>('/api/admin/pages');
@@ -39,17 +33,10 @@ export function PagesSeoPage() {
     await apiFetch('/api/admin/pages', { method: 'POST', body: JSON.stringify(editing) });
     setEditing(null);
     await loadPages();
-    showToast('Page & SEO saved!');
   };
 
   return (
     <div className="space-y-5">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Pages & SEO</h1>

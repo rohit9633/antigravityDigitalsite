@@ -123,14 +123,8 @@ export function WebsiteBuilderPage() {
   const [showVersions, setShowVersions] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Saved');
-  const [toast, setToast] = useState('');
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3000);
-  };
 
   const loadBuilder = async (slug = pageSlug) => {
     const [bRes, pRes] = await Promise.all([
@@ -188,7 +182,6 @@ export function WebsiteBuilderPage() {
       body: JSON.stringify({ pageSlug, themeId, sections })
     });
     setSaveStatus('Draft Saved');
-    showToast('Draft saved privately');
   };
 
   const handlePublish = async () => {
@@ -198,7 +191,6 @@ export function WebsiteBuilderPage() {
       body: JSON.stringify({ pageSlug, themeId, sections })
     });
     setSaveStatus('Published');
-    showToast('Published live to storefront!');
     loadBuilder(pageSlug);
   };
 
@@ -273,7 +265,6 @@ export function WebsiteBuilderPage() {
       body: JSON.stringify({ sourceSlug: pageSlug, newSlug })
     });
     setPageSlug(res.draft.pageSlug);
-    showToast(`Created landing page /landing/${res.draft.pageSlug}`);
   };
 
   const exportConfig = () => {
@@ -291,12 +282,6 @@ export function WebsiteBuilderPage() {
 
   return (
     <div className="flex flex-col gap-3 -m-4 lg:-m-7 min-h-[calc(100vh-4rem)] bg-[#F8F9FC]">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       {/* TOP BUILDER TOOLBAR */}
       <div className="bg-white border-b border-[#E2E8F0] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-16 z-20">
         <div className="flex items-center gap-2 flex-wrap">
@@ -401,7 +386,6 @@ export function WebsiteBuilderPage() {
                 onClick={async () => {
                   await apiFetch(`/api/admin/builder/restore-version/${v.id}`, { method: 'POST' });
                   await loadBuilder(pageSlug);
-                  showToast('Restored selected version into draft');
                 }}
                 className="px-2.5 py-1 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0] hover:border-[#8543F8]"
               >

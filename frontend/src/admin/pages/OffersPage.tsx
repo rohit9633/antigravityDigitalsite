@@ -10,12 +10,6 @@ export function OffersPage() {
   const [discountValue, setDiscountValue] = useState(20);
   const [expiresOn, setExpiresOn] = useState('2027-01-31');
   const [countdownEnabled, setCountdownEnabled] = useState(true);
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 2800);
-  };
 
   const loadOffers = async () => {
     const res = await apiFetch<{ offers: OfferCoupon[] }>('/api/admin/offers');
@@ -41,17 +35,10 @@ export function OffersPage() {
       })
     });
     await loadOffers();
-    showToast(`Offer ${code.toUpperCase()} saved & active!`);
   };
 
   return (
     <div className="space-y-6 max-w-4xl">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <h1 className="text-[26px] font-bold text-[#0F1028]">
         <span className="text-[#8543F8] mr-2">12</span>Offers
       </h1>

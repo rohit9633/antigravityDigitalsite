@@ -14,7 +14,7 @@ import {
   Trash2
 } from 'lucide-react';
 import type { ApiGatewayProvider, GatewayPublicConfig, PaymentEnvironment, RedirectDestinationType } from '../../../../shared/types';
-import { apiFetch, ApiError } from '../../lib/api';
+import { apiFetch, ApiError, emitAdminChangePopup } from '../../lib/api';
 
 export function PaymentsPage() {
   const [config, setConfig] = useState<GatewayPublicConfig | null>(null);
@@ -41,11 +41,9 @@ export function PaymentsPage() {
   const [embedGoogleForm, setEmbedGoogleForm] = useState(false);
   const [googleFormNote, setGoogleFormNote] = useState('');
   const [savingRedirect, setSavingRedirect] = useState(false);
-  const [toast, setToast] = useState('');
 
   const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3400);
+    emitAdminChangePopup(msg);
   };
 
   const loadConfig = async () => {
@@ -113,7 +111,6 @@ export function PaymentsPage() {
       setVerifyMsg({ ok: true, status: res.status, message: res.message });
       setKeySecret('');
       setWebhookSecret('');
-      showToast(`${provider} verified, encrypted & activated!`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 428) {
         setReverifyOpen(true);
@@ -164,7 +161,6 @@ export function PaymentsPage() {
         }
       );
       setConfig(res.config);
-      showToast(`Redirect mode saved & applied to ${res.updatedButtonsCount} Buy Now buttons!`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save redirect URL');
     } finally {
@@ -179,7 +175,6 @@ export function PaymentsPage() {
         body: JSON.stringify({ mode, provider })
       });
       setConfig(res.config);
-      showToast(`Switched checkout mode to ${mode === 'api' ? 'API Mode' : 'Buy Now Redirect Mode'}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cannot switch mode yet');
     }
@@ -200,12 +195,6 @@ export function PaymentsPage() {
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium">
-          {toast}
-        </div>
-      )}
-
       {/* Page Heading */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

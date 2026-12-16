@@ -24,12 +24,6 @@ export function OrdersPage() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 3000);
-  };
 
   const loadOrders = async () => {
     const res = await apiFetch<{ orders: OrderRow[] }>('/api/admin/orders');
@@ -46,7 +40,6 @@ export function OrdersPage() {
       body: JSON.stringify({ status })
     });
     await loadOrders();
-    showToast(`Order marked ${status}`);
   };
 
   const printInvoice = (o: OrderRow) => {
@@ -90,12 +83,6 @@ export function OrdersPage() {
 
   return (
     <div className="space-y-5">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Orders</h1>
@@ -201,7 +188,6 @@ export function OrdersPage() {
                           type="button"
                           onClick={async () => {
                             await apiFetch(`/api/admin/delivery/${o.id}/resend`, { method: 'POST' });
-                            showToast('Delivery resent');
                           }}
                           className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-white font-medium inline-flex items-center gap-1"
                         >

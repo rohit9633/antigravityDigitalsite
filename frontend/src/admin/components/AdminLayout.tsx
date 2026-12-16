@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  CheckCircle2,
   ChevronDown,
   CreditCard,
   ExternalLink,
@@ -31,7 +32,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth, type AuthAdmin } from '../../contexts/AuthContext';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 
 export const ADMIN_MENUS = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: Home },
@@ -257,12 +258,33 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<Array<{ id: string; action: string; resource: string; created_at: string }>>([]);
   const [localSearch, setLocalSearch] = useState(searchQuery);
+  const [changePopup, setChangePopup] = useState<{ id: number; title: string; detail?: string } | null>(null);
 
   const isBuilder = location.pathname.includes('/website-builder');
 
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const handleAdminChange = (ev: Event) => {
+      const custom = ev as CustomEvent<{ title?: string; detail?: string }>;
+      if (!custom.detail?.title) return;
+      setChangePopup({
+        id: Date.now(),
+        title: custom.detail.title,
+        detail: custom.detail.detail
+      });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setChangePopup(null), 3500);
+    };
+    window.addEventListener('fk-admin-change', handleAdminChange);
+    return () => {
+      window.removeEventListener('fk-admin-change', handleAdminChange);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     apiFetch<{ notifications: Array<{ id: string; action: string; resource: string; created_at: string }> }>('/api/admin/dashboard?range=7d')
@@ -278,6 +300,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
     } catch {
       // ignore
     }
+    emitAdminChangePopup(next ? 'Sidebar Collapsed' : 'Sidebar Expanded');
   };
 
   const toggleDarkMode = () => {
@@ -288,6 +311,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
     } catch {
       // ignore
     }
+    emitAdminChangePopup(next ? 'Theme Changed: Dark Mode' : 'Theme Changed: Light Mode');
   };
 
   const handleSearch = (val: string) => {
@@ -306,6 +330,30 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
 
   return (
     <div className={`min-h-screen flex transition-colors duration-200 ${darkMode ? 'fk-admin-dark bg-[#080B18] text-[#F8FAFC]' : 'bg-[#FEFEFE] text-[#0F1028]'}`}>
+      {/* Global Top Green Change Popup */}
+      {changePopup && (
+        <div
+          key={changePopup.id}
+          role="status"
+          aria-live="polite"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-auto max-w-[92vw] px-4 py-2.5 rounded-2xl bg-[#22C55E] text-white shadow-2xl border border-white/25 flex items-center gap-2.5 animate-fk-in"
+        >
+          <CheckCircle2 className="w-5 h-5 shrink-0" />
+          <div className="text-xs sm:text-sm leading-tight">
+            <div className="font-bold">{changePopup.title}</div>
+            {changePopup.detail && <div className="text-[11px] text-white/90">{changePopup.detail}</div>}
+          </div>
+          <button
+            type="button"
+            onClick={() => setChangePopup(null)}
+            aria-label="Close notification"
+            className="ml-1 p-1 rounded-lg hover:bg-white/20 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 sticky top-0 h-screen ${collapsed ? 'w-[70px]' : 'w-[235px]'} z-30`}>
         <SidebarContent

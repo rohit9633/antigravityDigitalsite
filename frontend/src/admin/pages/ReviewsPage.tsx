@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Clock, Eye, EyeOff, Filter, MapPin, Plus, Send, Sparkles, Star, Trash2 } from 'lucide-react';
 import type { ReviewItem } from '../../../../shared/types';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { CustomSelect } from '../components/CustomSelect';
 
 const INDIAN_STATES_AND_UTS = [
@@ -107,11 +107,9 @@ export function ReviewsPage() {
     comment: '',
     isDemo: false
   });
-  const [toast, setToast] = useState('');
 
   const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 2800);
+    emitAdminChangePopup(m);
   };
 
   const loadReviews = async () => {
@@ -147,7 +145,6 @@ export function ReviewsPage() {
     setAdding(false);
     setForm({ customerName: '', city: '', state: 'Delhi', rating: 5, comment: '', isDemo: false });
     await loadReviews();
-    showToast(form.isDemo ? 'Demo review added (clearly labeled)' : 'Customer review saved');
   };
 
   const filtered = reviews.filter((r) => {
@@ -162,12 +159,6 @@ export function ReviewsPage() {
 
   return (
     <div className="space-y-5 max-w-4xl">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[26px] font-bold text-[#0F1028]">
           <span className="text-[#8543F8] mr-2">10</span>Reviews
@@ -178,7 +169,6 @@ export function ReviewsPage() {
             onClick={async () => {
               await apiFetch('/api/admin/reviews/generate-demo', { method: 'POST' });
               await loadReviews();
-              showToast('Generated 3 labeled Demo Reviews for preview');
             }}
             className="h-9 px-3 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F8F9FC] text-xs font-semibold flex items-center gap-1.5"
           >

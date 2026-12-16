@@ -38,12 +38,6 @@ export function ThemesPage() {
   const [mappings, setMappings] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 3000);
-  };
 
   const loadThemes = async () => {
     const res = await apiFetch<{ themes: ThemeDefinition[] }>('/api/admin/themes');
@@ -57,20 +51,17 @@ export function ThemesPage() {
   const handleActivate = async (id: string) => {
     const res = await apiFetch<{ themes: ThemeDefinition[] }>(`/api/admin/themes/${id}/activate`, { method: 'POST' });
     setThemes(res.themes);
-    showToast('Theme activated! Business data, products & payments preserved.');
   };
 
   const handleDuplicate = async (id: string) => {
     await apiFetch(`/api/admin/themes/${id}/duplicate`, { method: 'POST' });
     await loadThemes();
-    showToast('Theme duplicated');
   };
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('Delete this theme?')) return;
     await apiFetch(`/api/admin/themes/${id}`, { method: 'DELETE' });
     await loadThemes();
-    showToast('Theme deleted');
   };
 
   const handleZipUpload = async (file: File) => {
@@ -108,12 +99,6 @@ export function ThemesPage() {
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Theme Manager</h1>

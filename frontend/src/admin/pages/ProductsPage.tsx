@@ -34,12 +34,6 @@ export function ProductsPage() {
   const [query, setQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [editing, setEditing] = useState<Partial<ProductItem> | null>(null);
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 3000);
-  };
 
   const loadData = async () => {
     const [pRes, dRes] = await Promise.all([
@@ -63,7 +57,6 @@ export function ProductsPage() {
     });
     setEditing(null);
     await loadData();
-    showToast('Product saved successfully!');
   };
 
   const handleDuplicate = async (p: ProductItem) => {
@@ -75,14 +68,12 @@ export function ProductsPage() {
     };
     await apiFetch('/api/admin/products', { method: 'POST', body: JSON.stringify(copy) });
     await loadData();
-    showToast('Product duplicated');
   };
 
   const handleDelete = async (id: string) => {
     if (!window.confirm('Delete this product?')) return;
     await apiFetch(`/api/admin/products/${id}`, { method: 'DELETE' });
     await loadData();
-    showToast('Product deleted');
   };
 
   const filtered = products.filter((p) => {
@@ -97,12 +88,6 @@ export function ProductsPage() {
 
   return (
     <div className="space-y-5">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Products</h1>

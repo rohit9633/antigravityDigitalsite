@@ -1,65 +1,212 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Check, Eye, ShoppingBag, X } from 'lucide-react';
-import type { SalesPopupConfig } from '../../../../shared/types';
+import { Bell, Check, Eye, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import type { ProductItem, SalesPopupConfig } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
 import { CustomSelect } from '../components/CustomSelect';
 
 export function SalesPopupsPage() {
   const [popups, setPopups] = useState<SalesPopupConfig[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
   const [selected, setSelected] = useState<SalesPopupConfig | null>(null);
-  const [toast, setToast] = useState('');
 
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 2800);
+  // Top "Create New Order Popup" quick creator
+  const [newCustomerName, setNewCustomerName] = useState('Aarav Mehta');
+  const [newPrice, setNewPrice] = useState(1299);
+  const [newProductId, setNewProductId] = useState('prod-youtube-mastery');
+  const [newMode, setNewMode] = useState<SalesPopupConfig['mode']>('verified_orders');
+  const [newEnabled, setNewEnabled] = useState(true);
+
+  const loadData = async () => {
+    const [popRes, prodRes] = await Promise.all([
+      apiFetch<{ popups: SalesPopupConfig[] }>('/api/admin/popups'),
+      apiFetch<{ products: ProductItem[] }>('/api/admin/products')
+    ]);
+    const list = popRes.popups || [];
+    setPopups(list);
+    setProducts(prodRes.products || []);
+    if (prodRes.products?.[0]) setNewProductId(prodRes.products[0].id);
+    setSelected((prev) => list.find((p) => p.id === prev?.id) || list[0] || null);
   };
 
   useEffect(() => {
-    apiFetch<{ popups: SalesPopupConfig[] }>('/api/admin/popups').then((res) => {
-      setPopups(res.popups || []);
-      setSelected(res.popups?.[0] || null);
-    });
+    loadData();
   }, []);
+
+  const handleCreateOrderPopup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await apiFetch<{ ok: boolean; popup: SalesPopupConfig }>('/api/admin/popups', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: `New Order: ${newCustomerName}`,
+        mode: newMode,
+        enabled: newEnabled,
+        style: selected?.style || 'Modern',
+        position: selected?.position || 'bottom-left',
+        animation: selected?.animation || 'slide',
+        productId: newProductId,
+        customMessage: 'just purchased for',
+        sampleCustomerName: newCustomerName.trim() || 'Aarav Mehta',
+        sampleLocation: 'India',
+        sampleAmount: Number(newPrice || 99)
+      })
+    });
+    const listRes = await apiFetch<{ popups: SalesPopupConfig[] }>('/api/admin/popups');
+    setPopups(listRes.popups || []);
+    setSelected(res.popup);
+  };
+
+  const handleToggleEnabled = async () => {
+    if (!selected) return;
+    const updated = { ...selected, enabled: !selected.enabled };
+    setSelected(updated);
+    await apiFetch('/api/admin/popups', { method: 'POST', body: JSON.stringify(updated) });
+    const res = await apiFetch<{ popups: SalesPopupConfig[] }>('/api/admin/popups');
+    setPopups(res.popups || []);
+  };
 
   const handleSave = async () => {
     if (!selected) return;
     await apiFetch('/api/admin/popups', { method: 'POST', body: JSON.stringify(selected) });
     const res = await apiFetch<{ popups: SalesPopupConfig[] }>('/api/admin/popups');
-    setPopups(res.popups);
-    showToast('Sales popup settings saved!');
+    setPopups(res.popups || []);
+  };
+
+  const handleDelete = async (id: string) => {
+    await apiFetch(`/api/admin/popups/${id}`, { method: 'DELETE' });
+    await loadData();
   };
 
   if (!selected) return null;
 
-  return (
-    <div className="space-y-5 max-w-3xl">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
+  const previewTitle =
+    selected.mode === 'announcement'
+      ? 'Special Offer'
+      : selected.mode === 'demo_labeled'
+        ? 'New order (Demo)'
+        : 'New order (Verified)';
 
+  return (
+    <div className="space-y-5 max-w-4xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[26px] font-bold text-[#0F1028]">
           <span className="text-[#8543F8] mr-2">11</span>Sales Popups
         </h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {popups.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setSelected(p)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${
-                selected.id === p.id ? 'bg-[#6722DD] text-white border-[#6722DD]' : 'bg-white border-[#E2E8F0]'
-              }`}
-            >
-              {p.name}
-            </button>
+            <div key={p.id} className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSelected(p)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  selected.id === p.id ? 'bg-[#6722DD] text-white border-[#6722DD]' : 'bg-white border-[#E2E8F0]'
+                }`}
+              >
+                {p.name}
+                {p.enabled && <span className="ml-1.5 text-[10px] opacity-85">• ON</span>}
+              </button>
+              {popups.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleDelete(p.id)}
+                  title="Delete popup"
+                  className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </div>
 
-      {/* Verified Orders Toggle Card matching Reference Image 02 */}
+      {/* TOP SECTION: Create New Order Sales Popup (shows on User page when ON) */}
+      <form onSubmit={handleCreateOrderPopup} className="fk-card p-5 space-y-4 border-2 border-[#8543F8]/25">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[#0F1028]">Create New Order Sales Popup</h2>
+            <p className="text-xs text-[#64748B]">
+              Create a popup here — when switched ON, it shows live on the User Storefront page as{' '}
+              <strong>New order (Verified)</strong>.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={newEnabled}
+              onChange={(e) => setNewEnabled(e.target.checked)}
+              className="accent-[#6722DD] w-4 h-4"
+            />
+            <span>Show on User Page (ON)</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div>
+            <label className="block font-semibold text-[#64748B] mb-1">Customer Name *</label>
+            <input
+              type="text"
+              required
+              value={newCustomerName}
+              onChange={(e) => setNewCustomerName(e.target.value)}
+              placeholder="Aarav Mehta"
+              className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-[#64748B] mb-1">Price (₹) *</label>
+            <input
+              type="number"
+              required
+              min={1}
+              value={newPrice}
+              onChange={(e) => setNewPrice(Number(e.target.value))}
+              placeholder="1299"
+              className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-[#64748B] mb-1">Product</label>
+            <CustomSelect
+              value={newProductId}
+              onChange={setNewProductId}
+              options={products.map((prod) => ({
+                value: prod.id,
+                label: prod.name,
+                hint: `₹${prod.sellingPrice}`
+              }))}
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-[#64748B] mb-1">Popup Label Mode</label>
+            <CustomSelect
+              value={newMode}
+              onChange={(v) => setNewMode(v as SalesPopupConfig['mode'])}
+              options={[
+                { value: 'verified_orders', label: 'New order (Verified)' },
+                { value: 'demo_labeled', label: 'Demo Sample (Labeled)' },
+                { value: 'announcement', label: 'Announcement' }
+              ]}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="text-xs text-[#64748B]">
+            Live Preview Text:{' '}
+            <strong className="text-[#0F1028]">
+              {newCustomerName || 'Aarav Mehta'} just purchased for ₹{Number(newPrice || 0).toLocaleString('en-IN')}
+            </strong>
+          </div>
+          <button
+            type="submit"
+            className="h-10 px-4 rounded-xl bg-[#6722DD] hover:bg-[#5A1BC8] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Create & Show on Store
+          </button>
+        </div>
+      </form>
+
+      {/* Verified Orders Toggle Card (auto-saves immediately on change) */}
       <div className="fk-card p-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-[#F3EDFF] text-[#6722DD] flex items-center justify-center shrink-0">
@@ -74,9 +221,7 @@ export function SalesPopupsPage() {
                   : 'Promotional Announcement'}
             </div>
             <p className="text-xs text-[#64748B]">
-              {selected.mode === 'verified_orders'
-                ? 'Show real verified order notifications on your store.'
-                : 'Preview / demonstration popup — always clearly labeled as Demo.'}
+              Turn ON to display this popup live on your User Storefront page.
             </p>
           </div>
         </div>
@@ -84,8 +229,10 @@ export function SalesPopupsPage() {
           type="button"
           role="switch"
           aria-checked={selected.enabled}
-          onClick={() => setSelected({ ...selected, enabled: !selected.enabled })}
-          className={`w-12 h-6 rounded-full transition relative shrink-0 ${selected.enabled ? 'bg-[#6722DD]' : 'bg-slate-300'}`}
+          onClick={handleToggleEnabled}
+          className={`w-12 h-6 rounded-full transition relative shrink-0 cursor-pointer ${
+            selected.enabled ? 'bg-[#6722DD]' : 'bg-slate-300'
+          }`}
         >
           <span
             className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
@@ -95,18 +242,24 @@ export function SalesPopupsPage() {
         </button>
       </div>
 
-      {/* Mode & Style Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+      {/* Edit Selected Popup Name, Price, Mode & Style Controls */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
         <div>
-          <label className="block font-semibold text-[#64748B] mb-1">Popup Mode</label>
-          <CustomSelect
-            value={selected.mode}
-            onChange={(val) => setSelected({ ...selected, mode: val as SalesPopupConfig['mode'] })}
-            options={[
-              { value: 'verified_orders', label: 'Mode 01: Real Verified Sales' },
-              { value: 'demo_labeled', label: 'Mode 02: Demo Preview (Labeled)' },
-              { value: 'announcement', label: 'Mode 03: Announcement' }
-            ]}
+          <label className="block font-semibold text-[#64748B] mb-1">Customer Name</label>
+          <input
+            type="text"
+            value={selected.sampleCustomerName}
+            onChange={(e) => setSelected({ ...selected, sampleCustomerName: e.target.value })}
+            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
+          />
+        </div>
+        <div>
+          <label className="block font-semibold text-[#64748B] mb-1">Price (₹)</label>
+          <input
+            type="number"
+            value={selected.sampleAmount}
+            onChange={(e) => setSelected({ ...selected, sampleAmount: Number(e.target.value) })}
+            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
           />
         </div>
         <div>
@@ -145,17 +298,10 @@ export function SalesPopupsPage() {
             <ShoppingBag className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-[#0F1028] flex items-center gap-2">
-              <span>
-                {selected.mode === 'verified_orders'
-                  ? 'New order (Verified)'
-                  : selected.mode === 'demo_labeled'
-                    ? 'Demo Alert (Sample)'
-                    : 'Special Offer'}
-              </span>
-            </div>
+            <div className="text-sm font-bold text-[#0F1028]">{previewTitle}</div>
             <div className="text-xs text-[#64748B] mt-0.5">
-              {selected.sampleCustomerName} {selected.customMessage} for <strong>₹{selected.sampleAmount}</strong>
+              {selected.sampleCustomerName} just purchased for{' '}
+              <strong>₹{Number(selected.sampleAmount || 0).toLocaleString('en-IN')}</strong>
             </div>
           </div>
           <X className="w-4 h-4 text-[#64748B] shrink-0" />

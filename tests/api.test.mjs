@@ -259,4 +259,21 @@ test('08. Coupon validation, protected download rejection & secret-free backups'
   assert.equal(reviewCreate.data.review.state, 'Uttar Pradesh');
   assert.equal(reviewCreate.data.review.location, 'Varanasi, Uttar Pradesh');
   assert.equal(reviewCreate.data.review.rating, 5);
+
+  const popupCreate = await req('/api/admin/popups', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'New Order: Aarav Mehta',
+      mode: 'verified_orders',
+      enabled: true,
+      sampleCustomerName: 'Aarav Mehta',
+      sampleAmount: 1299
+    })
+  });
+  assert.equal(popupCreate.status, 200);
+
+  const pubAfterPopup = await req('/api/public/store');
+  assert.equal(pubAfterPopup.status, 200);
+  assert.equal(pubAfterPopup.data.popups[0].sampleCustomerName, 'Aarav Mehta');
+  assert.equal(pubAfterPopup.data.popups[0].sampleAmount, 1299);
 });

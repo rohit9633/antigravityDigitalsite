@@ -16,12 +16,6 @@ export function SettingsPage() {
   const [totpSetup, setTotpSetup] = useState<{ secret: string; otpAuthUrl: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [staffForm, setStaffForm] = useState({ name: '', email: '', password: '' });
-  const [toast, setToast] = useState('');
-
-  const showToast = (m: string) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 3200);
-  };
 
   const loadAll = async () => {
     const [sRes, sessRes, bakRes, sysRes] = await Promise.all([
@@ -46,19 +40,12 @@ export function SettingsPage() {
   const saveSettings = async () => {
     if (!settings) return;
     await apiFetch('/api/admin/settings', { method: 'PUT', body: JSON.stringify(settings) });
-    showToast('Settings saved successfully!');
   };
 
   if (!settings) return null;
 
   return (
     <div className="space-y-6 max-w-5xl">
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
-          {toast}
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Settings</h1>
@@ -265,7 +252,6 @@ export function SettingsPage() {
                 });
                 setCurrentPassword('');
                 setNewPassword('');
-                showToast('Password updated!');
               }}
               className="h-9 px-4 rounded-lg bg-[#6812F0] text-white font-semibold"
             >
@@ -304,7 +290,6 @@ export function SettingsPage() {
                     onClick={async () => {
                       await apiFetch('/api/auth/2fa/enable', { method: 'POST', body: JSON.stringify({ code: totpCode }) });
                       setTotpSetup(null);
-                      showToast('2FA enabled!');
                     }}
                     className="h-9 px-3 rounded-lg bg-[#22C55E] text-white font-semibold"
                   >
@@ -357,7 +342,6 @@ export function SettingsPage() {
                 await apiFetch('/api/auth/staff', { method: 'POST', body: JSON.stringify(staffForm) });
                 setStaffForm({ name: '', email: '', password: '' });
                 loadAll();
-                showToast('Staff account added');
               }}
               className="h-8 px-3 rounded-lg bg-[#0F1130] text-white font-semibold"
             >
@@ -385,7 +369,6 @@ export function SettingsPage() {
                 onClick={async () => {
                   await apiFetch('/api/admin/backups/create', { method: 'POST', body: JSON.stringify({}) });
                   loadAll();
-                  showToast('Backup created (raw payment secrets safely excluded)');
                 }}
                 className="h-9 px-3 rounded-lg bg-[#6812F0] text-white font-semibold"
               >
@@ -409,7 +392,6 @@ export function SettingsPage() {
                       onClick={async () => {
                         if (!window.confirm('Restore website content from this backup?')) return;
                         await apiFetch(`/api/admin/backups/${b.id}/restore`, { method: 'POST' });
-                        showToast('Website restored from backup!');
                       }}
                       className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white flex items-center gap-1 font-semibold"
                     >

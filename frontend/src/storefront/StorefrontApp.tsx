@@ -177,14 +177,20 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
       {/* Sales Popup Widget */}
       {popup && popup.enabled && activePopupVisible && (
         <div
-          className={`fixed z-40 max-w-xs bg-white text-[#0F1028] rounded-2xl shadow-2xl border border-[#E2E8F0] p-3.5 flex items-center gap-3 ${
+          className={`fixed z-40 max-w-xs rounded-2xl shadow-2xl border p-3.5 flex items-center gap-3 ${
+            popup.style === 'Dark Glass'
+              ? 'bg-[#0F1130]/95 text-white border-white/15 backdrop-blur-md'
+              : 'bg-white text-[#0F1028] border-[#E2E8F0]'
+          } ${
             popup.position === 'bottom-right'
               ? 'bottom-20 sm:bottom-5 right-4'
               : popup.position === 'top-left'
                 ? 'top-20 left-4'
                 : popup.position === 'top-right'
                   ? 'top-20 right-4'
-                  : 'bottom-20 sm:bottom-5 left-4'
+                  : popup.position === 'bottom-center'
+                    ? 'bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2'
+                    : 'bottom-20 sm:bottom-5 left-4'
           }`}
         >
           <div className="w-10 h-10 rounded-xl bg-[#F3EDFF] text-[#6722DD] flex items-center justify-center shrink-0">
@@ -194,16 +200,16 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
             <div className="font-bold flex items-center gap-1.5">
               <span>
                 {popup.mode === 'demo_labeled'
-                  ? 'Demo Preview'
+                  ? 'New order (Demo)'
                   : popup.mode === 'announcement'
-                    ? 'Announcement'
-                    : 'Verified Order'}
+                    ? 'Special Offer'
+                    : 'New order (Verified)'}
               </span>
             </div>
-            <div className="text-[#64748B] truncate">
-              {popup.mode === 'verified_orders' && latestRealSale
-                ? `${latestRealSale.customerName} purchased ${latestRealSale.productName}`
-                : `${popup.sampleCustomerName} ${popup.customMessage} (₹${popup.sampleAmount})`}
+            <div className={`${popup.style === 'Dark Glass' ? 'text-slate-300' : 'text-[#64748B]'} truncate`}>
+              {popup.id === 'popup-verified-orders' && popup.mode === 'verified_orders' && latestRealSale
+                ? `${latestRealSale.customerName} just purchased for ₹${Number(latestRealSale.amount || 0).toLocaleString('en-IN')}`
+                : `${popup.sampleCustomerName} just purchased for ₹${Number(popup.sampleAmount || 0).toLocaleString('en-IN')}`}
             </div>
           </div>
           {popup.showCloseButton && (
