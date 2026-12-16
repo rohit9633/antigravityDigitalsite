@@ -14,6 +14,7 @@ import {
   Megaphone,
   Menu,
   Monitor,
+  Moon,
   MousePointerClick,
   Package,
   PanelLeftClose,
@@ -22,6 +23,7 @@ import {
   Settings,
   ShoppingBag,
   Star,
+  Sun,
   Tag,
   TrendingUp,
   Truck,
@@ -81,6 +83,13 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
       return false;
     }
   });
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('fk_admin_dark') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -104,6 +113,16 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
     setCollapsed(next);
     try {
       localStorage.setItem('fk_sidebar_collapsed', next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    try {
+      localStorage.setItem('fk_admin_dark', next ? '1' : '0');
     } catch {
       // ignore
     }
@@ -235,7 +254,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
   };
 
   return (
-    <div className="min-h-screen flex bg-[#FEFEFE] text-[#0F1028]">
+    <div className={`min-h-screen flex transition-colors duration-200 ${darkMode ? 'fk-admin-dark bg-[#080B18] text-[#F8FAFC]' : 'bg-[#FEFEFE] text-[#0F1028]'}`}>
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 sticky top-0 h-screen ${collapsed ? 'w-[70px]' : 'w-[235px]'} transition-all duration-200 z-30`}>
         <SidebarContent />
@@ -279,6 +298,17 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
           </div>
 
           <div className="flex items-center gap-2.5">
+            {/* Admin Dark Mode Toggle */}
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={darkMode ? 'Light Mode' : 'Dark Mode'}
+              className="w-10 h-10 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F8F9FC] flex items-center justify-center text-[#0F1028] transition"
+            >
+              {darkMode ? <Sun className="w-[18px] h-[18px] text-amber-400" /> : <Moon className="w-[18px] h-[18px]" />}
+            </button>
+
             {/* Notification Bell */}
             <div className="relative">
               <button

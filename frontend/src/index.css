@@ -51,3 +51,74 @@ body {
 .animate-fk-in {
   animation: fk-fade-in 0.2s ease-out;
 }
+
+/* Admin Panel Dark Mode (scoped strictly to .fk-admin-dark) */
+.fk-admin-dark {
+  background-color: #080B18;
+  color: #F8FAFC;
+}
+
+.fk-admin-dark header {
+  background-color: #0D1025 !important;
+  border-color: #1F264B !important;
+  color: #F8FAFC !important;
+}
+
+.fk-admin-dark .fk-card,
+.fk-admin-dark main .bg-white {
+  background-color: #111632 !important;
+  border-color: #232A4F !important;
+  color: #F8FAFC;
+}
+
+.fk-admin-dark header .bg-white {
+  background-color: #151B3B !important;
+  border-color: #262E57 !important;
+  color: #F8FAFC !important;
+}
+
+.fk-admin-dark .bg-\[\#F8F9FC\],
+.fk-admin-dark .bg-\[\#FAF8FF\],
+.fk-admin-dark .bg-\[\#FAF8FF\]\/40,
+.fk-admin-dark .bg-\[\#F0FDF4\]\/25,
+.fk-admin-dark .bg-\[\#E9ECF3\] {
+  background-color: #171D3E !important;
+}
+
+.fk-admin-dark .bg-\[\#F3EDFF\] {
+  background-color: rgba(133, 67, 248, 0.2) !important;
+}
+
+.fk-admin-dark .border-\[\#E2E8F0\],
+.fk-admin-dark .divide-\[\#E2E8F0\] > :not(:last-child) {
+  border-color: #232A4F !important;
+}
+
+.fk-admin-dark .text-\[\#0F1028\] {
+  color: #F8FAFC !important;
+}
+
+.fk-admin-dark .text-\[\#64748B\] {
+  color: #94A3B8 !important;
+}
+
+.fk-admin-dark input:not([type="color"]):not([type="checkbox"]):not([type="radio"]),
+.fk-admin-dark select,
+.fk-admin-dark textarea {
+  background-color: #0B0F24 !important;
+  color: #F8FAFC !important;
+  border-color: #2A335C !important;
+}
+
+.fk-admin-dark input::placeholder,
+.fk-admin-dark textarea::placeholder {
+  color: #64748B !important;
+}
+
+.fk-admin-dark tr:hover {
+  background-color: rgba(133, 67, 248, 0.08) !important;
+}
+
+.fk-admin-dark .recharts-cartesian-grid-horizontal line {
+  stroke: #232A4F !important;
+}
