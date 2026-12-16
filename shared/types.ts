@@ -299,6 +299,7 @@ export interface ReviewItem {
   customerName: string;
   avatarUrl: string;
   location: string;
+  state?: string;
   rating: number;
   comment: string;
   date: string;

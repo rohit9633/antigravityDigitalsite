@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Download, Printer, RefreshCw, Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { exportToCsv, exportToExcel } from '../../lib/exportUtils';
+import { CustomSelect } from '../components/CustomSelect';
 
 interface OrderRow {
   id: string;
@@ -129,17 +130,18 @@ export function OrdersPage() {
             className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm"
           />
         </div>
-        <select
+        <CustomSelect
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm"
-        >
-          <option value="all">All Orders</option>
-          <option value="paid">Paid / Successful</option>
-          <option value="pending">Pending</option>
-          <option value="failed">Failed</option>
-          <option value="refunded">Refunded</option>
-        </select>
+          onChange={setStatusFilter}
+          className="min-w-[170px]"
+          options={[
+            { value: 'all', label: 'All Orders' },
+            { value: 'paid', label: 'Paid / Successful' },
+            { value: 'pending', label: 'Pending' },
+            { value: 'failed', label: 'Failed' },
+            { value: 'refunded', label: 'Refunded' }
+          ]}
+        />
       </div>
 
       <div className="fk-card overflow-hidden">

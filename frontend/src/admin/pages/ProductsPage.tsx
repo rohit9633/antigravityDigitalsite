@@ -3,6 +3,7 @@ import { Copy, Download, Edit3, Package, Plus, Search, Trash2, X } from 'lucide-
 import type { ProductItem } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
 import { exportToCsv } from '../../lib/exportUtils';
+import { CustomSelect } from '../components/CustomSelect';
 
 const EMPTY_PRODUCT: Partial<ProductItem> = {
   name: '',
@@ -150,16 +151,17 @@ export function ProductsPage() {
             className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#8543F8]"
           />
         </div>
-        <select
+        <CustomSelect
           value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm"
-        >
-          <option value="all">All Statuses</option>
-          <option value="published">Published</option>
-          <option value="draft">Draft</option>
-          <option value="archived">Archived</option>
-        </select>
+          onChange={setFilterStatus}
+          className="min-w-[165px]"
+          options={[
+            { value: 'all', label: 'All Statuses' },
+            { value: 'published', label: 'Published' },
+            { value: 'draft', label: 'Draft' },
+            { value: 'archived', label: 'Archived' }
+          ]}
+        />
       </div>
 
       {/* Product Grid */}

@@ -43,6 +43,29 @@ body {
   box-shadow: 0 1px 3px rgba(15, 16, 40, 0.04);
 }
 
+/* Polished Global Dropdown (<select>) styling across Admin Panel */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 15px 15px;
+  padding-right: 2.25rem !important;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+select:hover {
+  border-color: rgba(133, 67, 248, 0.55);
+}
+
+select:focus {
+  outline: none;
+  border-color: #8543F8;
+  box-shadow: 0 0 0 3px rgba(133, 67, 248, 0.14);
+}
+
 @keyframes fk-fade-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -117,6 +140,10 @@ body {
 
 .fk-admin-dark tr:hover {
   background-color: rgba(133, 67, 248, 0.08) !important;
+}
+
+.fk-admin-dark .fk-dropdown-menu button:hover {
+  background-color: #1D244D !important;
 }
 
 .fk-admin-dark .recharts-cartesian-grid-horizontal line {

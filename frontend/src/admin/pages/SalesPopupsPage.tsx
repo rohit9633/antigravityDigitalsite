@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, Check, Eye, ShoppingBag, X } from 'lucide-react';
 import type { SalesPopupConfig } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
+import { CustomSelect } from '../components/CustomSelect';
 
 export function SalesPopupsPage() {
   const [popups, setPopups] = useState<SalesPopupConfig[]>([]);
@@ -98,41 +99,41 @@ export function SalesPopupsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
         <div>
           <label className="block font-semibold text-[#64748B] mb-1">Popup Mode</label>
-          <select
+          <CustomSelect
             value={selected.mode}
-            onChange={(e) => setSelected({ ...selected, mode: e.target.value as SalesPopupConfig['mode'] })}
-            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
-          >
-            <option value="verified_orders">Mode 01: Real Verified Sales</option>
-            <option value="demo_labeled">Mode 02: Demo Preview (Labeled)</option>
-            <option value="announcement">Mode 03: Announcement</option>
-          </select>
+            onChange={(val) => setSelected({ ...selected, mode: val as SalesPopupConfig['mode'] })}
+            options={[
+              { value: 'verified_orders', label: 'Mode 01: Real Verified Sales' },
+              { value: 'demo_labeled', label: 'Mode 02: Demo Preview (Labeled)' },
+              { value: 'announcement', label: 'Mode 03: Announcement' }
+            ]}
+          />
         </div>
         <div>
           <label className="block font-semibold text-[#64748B] mb-1">Popup style</label>
-          <select
+          <CustomSelect
             value={selected.style}
-            onChange={(e) => setSelected({ ...selected, style: e.target.value as SalesPopupConfig['style'] })}
-            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
-          >
-            <option value="Modern">Modern</option>
-            <option value="Minimal">Minimal</option>
-            <option value="Dark Glass">Dark Glass</option>
-          </select>
+            onChange={(val) => setSelected({ ...selected, style: val as SalesPopupConfig['style'] })}
+            options={[
+              { value: 'Modern', label: 'Modern' },
+              { value: 'Minimal', label: 'Minimal' },
+              { value: 'Dark Glass', label: 'Dark Glass' }
+            ]}
+          />
         </div>
         <div>
           <label className="block font-semibold text-[#64748B] mb-1">Position</label>
-          <select
+          <CustomSelect
             value={selected.position}
-            onChange={(e) => setSelected({ ...selected, position: e.target.value as SalesPopupConfig['position'] })}
-            className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
-          >
-            <option value="bottom-left">Bottom Left</option>
-            <option value="bottom-right">Bottom Right</option>
-            <option value="top-left">Top Left</option>
-            <option value="top-right">Top Right</option>
-            <option value="bottom-center">Bottom Center</option>
-          </select>
+            onChange={(val) => setSelected({ ...selected, position: val as SalesPopupConfig['position'] })}
+            options={[
+              { value: 'bottom-left', label: 'Bottom Left' },
+              { value: 'bottom-right', label: 'Bottom Right' },
+              { value: 'top-left', label: 'Top Left' },
+              { value: 'top-right', label: 'Top Right' },
+              { value: 'bottom-center', label: 'Bottom Center' }
+            ]}
+          />
         </div>
       </div>
 

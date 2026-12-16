@@ -26,6 +26,7 @@ import {
 import type { ButtonConfig, ThemeDefinition } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
 import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
+import { CustomSelect } from '../components/CustomSelect';
 
 interface DashboardResponse {
   range: string;
@@ -211,19 +212,18 @@ export function DashboardPage() {
             <h1 className="text-[26px] font-bold tracking-tight text-[#0F1028]">Dashboard</h1>
 
             <div className="flex items-center gap-2.5">
-              <div className="relative">
-                <Calendar className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <select
-                  value={range}
-                  onChange={(e) => setRange(e.target.value as 'today' | '7d' | '30d' | '12m')}
-                  className="h-10 pl-9 pr-8 rounded-xl border border-[#E2E8F0] bg-white text-[13.5px] font-medium text-[#0F1028] focus:outline-none focus:border-[#8543F8]"
-                >
-                  <option value="today">Today</option>
-                  <option value="7d">Last 7 days</option>
-                  <option value="30d">Last 30 days</option>
-                  <option value="12m">Last 12 months</option>
-                </select>
-              </div>
+              <CustomSelect
+                value={range}
+                onChange={(val) => setRange(val as 'today' | '7d' | '30d' | '12m')}
+                icon={<Calendar className="w-4 h-4" />}
+                className="min-w-[155px]"
+                options={[
+                  { value: 'today', label: 'Today' },
+                  { value: '7d', label: 'Last 7 days' },
+                  { value: '30d', label: 'Last 30 days' },
+                  { value: '12m', label: 'Last 12 months' }
+                ]}
+              />
 
               <button
                 onClick={handlePublish}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { exportToCsv } from '../../lib/exportUtils';
+import { CustomSelect } from '../components/CustomSelect';
 
 interface DeliveryPermissionRow {
   token: string;
@@ -203,17 +204,18 @@ export function DeliveryPage() {
               className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm"
             />
           </div>
-          <select
+          <CustomSelect
             value={methodFilter}
-            onChange={(e) => setMethodFilter(e.target.value)}
-            className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
-          >
-            <option value="all">All Download Methods</option>
-            <option value="protected_file">Protected File</option>
-            <option value="google_drive">Google Drive</option>
-            <option value="course_access">Course Access</option>
-            <option value="email_only">Email Link</option>
-          </select>
+            onChange={setMethodFilter}
+            className="min-w-[195px]"
+            options={[
+              { value: 'all', label: 'All Download Methods' },
+              { value: 'protected_file', label: 'Protected File' },
+              { value: 'google_drive', label: 'Google Drive' },
+              { value: 'course_access', label: 'Course Access' },
+              { value: 'email_only', label: 'Email Link' }
+            ]}
+          />
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">

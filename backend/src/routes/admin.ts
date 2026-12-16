@@ -494,12 +494,17 @@ adminRouter.get('/reviews', requirePermission('reviews'), (_req, res) => {
 adminRouter.post('/reviews', requirePermission('reviews'), (req: AuthedRequest, res) => {
   const body = req.body as Partial<ReviewItem>;
   const id = body.id || `rev_${Date.now().toString(36)}`;
+  const state = (body.state || '').trim();
+  const baseLoc = (body.location || '').trim();
+  const location = baseLoc && state && !baseLoc.includes(state) ? `${baseLoc}, ${state}` : baseLoc || state || 'India';
+
   const review: ReviewItem = {
     id,
     productId: body.productId || 'prod-youtube-mastery',
     customerName: body.customerName || 'Customer',
     avatarUrl: body.avatarUrl || '',
-    location: body.location || 'India',
+    location,
+    state,
     rating: Math.max(1, Math.min(5, Number(body.rating || 5))),
     comment: body.comment || '',
     date: body.date || new Date().toISOString().slice(0, 10),
@@ -515,9 +520,9 @@ adminRouter.post('/reviews', requirePermission('reviews'), (req: AuthedRequest, 
 
 adminRouter.post('/reviews/generate-demo', requirePermission('reviews'), (_req, res) => {
   const samples = [
-    { name: 'Rahul Verma (Demo)', loc: 'Lucknow', rating: 5, comment: 'Demo sample review for theme preview testing.' },
-    { name: 'Sneha Kulkarni (Demo)', loc: 'Pune', rating: 5, comment: 'Sample testimonial showing layout responsiveness.' },
-    { name: 'Amit Patel (Demo)', loc: 'Ahmedabad', rating: 4, comment: 'Demo review card with rating & badge.' }
+    { name: 'Rahul Verma (Demo)', loc: 'Lucknow, Uttar Pradesh', state: 'Uttar Pradesh', rating: 5, comment: 'Demo sample review for theme preview testing.' },
+    { name: 'Sneha Kulkarni (Demo)', loc: 'Pune, Maharashtra', state: 'Maharashtra', rating: 5, comment: 'Sample testimonial showing layout responsiveness.' },
+    { name: 'Amit Patel (Demo)', loc: 'Ahmedabad, Gujarat', state: 'Gujarat', rating: 4, comment: 'Demo review card with rating & badge.' }
   ];
   const created: ReviewItem[] = [];
   for (const s of samples) {
@@ -528,6 +533,7 @@ adminRouter.post('/reviews/generate-demo', requirePermission('reviews'), (_req, 
       customerName: s.name,
       avatarUrl: '',
       location: s.loc,
+      state: s.state,
       rating: s.rating,
       comment: s.comment,
       date: new Date().toISOString().slice(0, 10),

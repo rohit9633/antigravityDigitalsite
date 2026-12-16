@@ -244,4 +244,19 @@ test('08. Coupon validation, protected download rejection & secret-free backups'
   assert.ok(delivery.data.downloadTracker[0].customer_name);
   assert.ok(delivery.data.downloadTracker[0].customer_email);
   assert.ok(delivery.data.downloadTracker[0].delivery_method);
+
+  const reviewCreate = await req('/api/admin/reviews', {
+    method: 'POST',
+    body: JSON.stringify({
+      customerName: 'Vikash Yadav',
+      location: 'Varanasi',
+      state: 'Uttar Pradesh',
+      rating: 5,
+      comment: 'Bahut accha course hai!'
+    })
+  });
+  assert.equal(reviewCreate.status, 200);
+  assert.equal(reviewCreate.data.review.state, 'Uttar Pradesh');
+  assert.equal(reviewCreate.data.review.location, 'Varanasi, Uttar Pradesh');
+  assert.equal(reviewCreate.data.review.rating, 5);
 });
