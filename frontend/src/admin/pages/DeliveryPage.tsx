@@ -1,11 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, CheckCircle2, FileLock2, Mail, RefreshCw } from 'lucide-react';
+import {
+  Ban,
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  FileLock2,
+  Mail,
+  RefreshCw,
+  Search
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { exportToCsv } from '../../lib/exportUtils';
 
 interface DeliveryPermissionRow {
   token: string;
   order_id: string;
+  order_number?: string;
   product_id: string;
+  product_name?: string;
+  customer_name?: string;
   customer_email: string;
   delivery_method: string;
   file_path: string;
@@ -14,14 +28,41 @@ interface DeliveryPermissionRow {
   expires_at: string;
   revoked: number;
   created_at: string;
+  last_downloaded_at?: string | null;
+  last_user_agent?: string | null;
+  last_ip?: string | null;
+}
+
+interface DownloadLogRow {
+  id: string;
+  token: string;
+  order_id: string;
+  order_number?: string;
+  customer_name?: string;
+  customer_email?: string;
+  product_name?: string;
+  delivery_method?: string;
+  file_path?: string;
+  ip_address: string;
+  user_agent?: string;
+  downloaded_at: string;
+}
+
+function formatMethodLabel(method?: string) {
+  if (method === 'google_drive') return 'Google Drive';
+  if (method === 'course_access') return 'Course Access';
+  if (method === 'email_only') return 'Email Link';
+  return 'Protected File';
 }
 
 export function DeliveryPage() {
   const [permissions, setPermissions] = useState<DeliveryPermissionRow[]>([]);
-  const [logs, setLogs] = useState<Array<{ id: string; token: string; order_id: string; ip_address: string; downloaded_at: string }>>([]);
+  const [logs, setLogs] = useState<DownloadLogRow[]>([]);
   const [outbox, setOutbox] = useState<Array<{ id: string; to_email: string; subject: string; status: string; created_at: string }>>([]);
   const [privateFiles, setPrivateFiles] = useState<string[]>([]);
   const [tab, setTab] = useState<'permissions' | 'logs' | 'emails'>('permissions');
+  const [trackerQuery, setTrackerQuery] = useState('');
+  const [methodFilter, setMethodFilter] = useState('all');
   const [toast, setToast] = useState('');
 
   const showToast = (m: string) => {
@@ -32,7 +73,7 @@ export function DeliveryPage() {
   const loadData = async () => {
     const res = await apiFetch<{
       permissions: DeliveryPermissionRow[];
-      logs: Array<{ id: string; token: string; order_id: string; ip_address: string; downloaded_at: string }>;
+      logs: DownloadLogRow[];
       outbox: Array<{ id: string; to_email: string; subject: string; status: string; created_at: string }>;
       privateFiles: string[];
     }>('/api/admin/delivery');
@@ -58,8 +99,20 @@ export function DeliveryPage() {
     showToast('Delivery email queued / resent');
   };
 
+  const filteredTracker = permissions.filter((p) => {
+    const q = trackerQuery.trim().toLowerCase();
+    const matchesQ =
+      !q ||
+      (p.customer_name || '').toLowerCase().includes(q) ||
+      p.customer_email.toLowerCase().includes(q) ||
+      (p.product_name || '').toLowerCase().includes(q) ||
+      p.file_path.toLowerCase().includes(q);
+    const matchesMethod = methodFilter === 'all' || p.delivery_method === methodFilter;
+    return matchesQ && matchesMethod;
+  });
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-[#0F1130] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm">
           {toast}
@@ -70,7 +123,7 @@ export function DeliveryPage() {
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Automatic Product Delivery</h1>
           <p className="text-sm text-[#64748B]">
-            Protected tokenized downloads, private Google Drive access, download limits & email delivery logs.
+            Track who downloaded which product and how, manage tokenized downloads, Google Drive access & email delivery logs.
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs bg-[#F8F9FC] border border-[#E2E8F0] px-3 py-2 rounded-xl">
@@ -81,7 +134,164 @@ export function DeliveryPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 border-b border-[#E2E8F0] pb-2 text-xs font-semibold">
+      {/* NEW SECTION: Product Download Tracker (Name, Date, Email, Download, Button) */}
+      <section className="fk-card p-5 space-y-4 border-2 border-[#8543F8]/20">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#0F1028]">Product Download Tracker</h2>
+            <p className="text-xs text-[#64748B]">
+              Track customer Name, Date & Time, Email, how the Product was Downloaded, and quick action buttons.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              exportToCsv(
+                'framekit-download-tracker.csv',
+                filteredTracker.map((r) => ({
+                  Name: r.customer_name || 'Customer',
+                  Product: r.product_name || r.product_id,
+                  Date: r.last_downloaded_at || r.created_at,
+                  Email: r.customer_email,
+                  DownloadMethod: formatMethodLabel(r.delivery_method),
+                  File: r.file_path,
+                  DownloadsUsed: `${r.downloads_used}/${r.download_limit}`,
+                  Status: r.revoked ? 'Revoked' : 'Active'
+                }))
+              )
+            }
+            className="h-9 px-3.5 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F8F9FC] text-xs font-semibold flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-[#6722DD]" /> Export CSV
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-3 text-xs">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={trackerQuery}
+              onChange={(e) => setTrackerQuery(e.target.value)}
+              placeholder="Search by Name, Email, or Product..."
+              className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-sm"
+            />
+          </div>
+          <select
+            value={methodFilter}
+            onChange={(e) => setMethodFilter(e.target.value)}
+            className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white font-medium"
+          >
+            <option value="all">All Download Methods</option>
+            <option value="protected_file">Protected File</option>
+            <option value="google_drive">Google Drive</option>
+            <option value="course_access">Course Access</option>
+            <option value="email_only">Email Link</option>
+          </select>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F8F9FC] border-b border-[#E2E8F0] text-[#64748B]">
+              <tr>
+                <th className="p-3.5 font-semibold">Name</th>
+                <th className="p-3.5 font-semibold">Date</th>
+                <th className="p-3.5 font-semibold">Email</th>
+                <th className="p-3.5 font-semibold">Download</th>
+                <th className="p-3.5 font-semibold text-right">Button</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {filteredTracker.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-6 text-center text-[#64748B]">
+                    No product download records match your search.
+                  </td>
+                </tr>
+              ) : (
+                filteredTracker.map((p) => {
+                  const dateVal = p.last_downloaded_at || p.created_at;
+                  const dlUrl = `${window.location.origin}/download/${p.token}`;
+                  return (
+                    <tr key={p.token} className="hover:bg-[#F8F9FC]/60">
+                      <td className="p-3.5">
+                        <div className="font-bold text-[#0F1028]">{p.customer_name || 'Guest Customer'}</div>
+                        <div className="text-[11px] text-[#6722DD] font-medium mt-0.5">
+                          {p.product_name || p.product_id}
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-[#64748B] whitespace-nowrap">
+                        <div className="font-medium text-[#0F1028]">
+                          {new Date(dateVal).toLocaleDateString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric'
+                          })}
+                        </div>
+                        <div className="text-[11px]">
+                          {new Date(dateVal).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                          {p.last_downloaded_at ? ' • Last DL' : ' • Issued'}
+                        </div>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="font-medium text-[#0F1028]">{p.customer_email}</div>
+                        <div className="text-[11px] text-[#64748B] font-mono">{p.order_number || p.order_id}</div>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-[#F3EDFF] text-[#6722DD] font-semibold">
+                            {formatMethodLabel(p.delivery_method)}
+                          </span>
+                          <span className="font-bold text-[#0F1028]">
+                            {p.downloads_used}/{p.download_limit}
+                          </span>
+                          {p.revoked ? (
+                            <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">Revoked</span>
+                          ) : null}
+                        </div>
+                        <div className="text-[11px] text-[#64748B] mt-1 truncate max-w-[230px]" title={p.file_path}>
+                          {p.file_path}
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-right whitespace-nowrap space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(dlUrl);
+                            showToast('Download link copied!');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8F9FC] font-semibold inline-flex items-center gap-1"
+                          title="Copy customer download link"
+                        >
+                          <Copy className="w-3 h-3" /> Link
+                        </button>
+                        <a
+                          href={`/download/${p.token}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-[#6722DD] text-white hover:bg-[#5A1BC8] font-semibold inline-flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" /> View
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleResend(p.order_id)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8F9FC] font-semibold inline-flex items-center gap-1"
+                        >
+                          <RefreshCw className="w-3 h-3" /> Resend
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Sub-Tabs for Detailed Permissions, Raw Download Logs & Email Outbox */}
+      <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-2 text-xs font-semibold">
         {(['permissions', 'logs', 'emails'] as const).map((t) => (
           <button
             key={t}
@@ -166,10 +376,16 @@ export function DeliveryPage() {
             <p className="text-[#64748B] py-6 text-center">No customer downloads recorded yet.</p>
           ) : (
             logs.map((l) => (
-              <div key={l.id} className="flex flex-wrap items-center justify-between p-2.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0]">
-                <span className="font-mono">{l.token}</span>
-                <span className="text-[#64748B]">Order: {l.order_id} • IP: {l.ip_address}</span>
-                <span>{new Date(l.downloaded_at).toLocaleString()}</span>
+              <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0]">
+                <div>
+                  <div className="font-semibold text-[#0F1028]">
+                    {l.customer_name || 'Customer'} ({l.customer_email || 'N/A'}) — {l.product_name || l.order_id}
+                  </div>
+                  <div className="text-[#64748B]">
+                    Method: {formatMethodLabel(l.delivery_method)} • File: {l.file_path || l.token} • IP: {l.ip_address}
+                  </div>
+                </div>
+                <span className="font-medium">{new Date(l.downloaded_at).toLocaleString('en-IN')}</span>
               </div>
             ))
           )}

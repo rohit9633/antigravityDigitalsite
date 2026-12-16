@@ -236,4 +236,12 @@ test('08. Coupon validation, protected download rejection & secret-free backups'
   assert.equal(dlBackup.status, 200);
   assert.deepEqual(dlBackup.data.excluded, ['paymentSecrets']);
   assert.equal(JSON.stringify(dlBackup.data.snapshot).includes('keySecret'), false);
+
+  const delivery = await req('/api/admin/delivery');
+  assert.equal(delivery.status, 200);
+  assert.ok(Array.isArray(delivery.data.downloadTracker));
+  assert.ok(delivery.data.downloadTracker.length >= 1);
+  assert.ok(delivery.data.downloadTracker[0].customer_name);
+  assert.ok(delivery.data.downloadTracker[0].customer_email);
+  assert.ok(delivery.data.downloadTracker[0].delivery_method);
 });

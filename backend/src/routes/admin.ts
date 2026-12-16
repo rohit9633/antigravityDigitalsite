@@ -355,11 +355,34 @@ adminRouter.delete('/buttons/:id', requirePermission('buttons'), (req, res) => {
 
 // 07. Delivery Manager
 adminRouter.get('/delivery', requirePermission('delivery'), (_req, res) => {
-  const permissions = db.prepare('SELECT * FROM download_permissions ORDER BY created_at DESC LIMIT 100').all();
-  const logs = db.prepare('SELECT * FROM download_logs ORDER BY downloaded_at DESC LIMIT 100').all();
+  const permissions = db
+    .prepare(
+      `SELECT dp.*, o.customer_name, o.product_name, o.order_number,
+              (SELECT MAX(dl.downloaded_at) FROM download_logs dl WHERE dl.token = dp.token) as last_downloaded_at,
+              (SELECT dl.user_agent FROM download_logs dl WHERE dl.token = dp.token ORDER BY dl.downloaded_at DESC LIMIT 1) as last_user_agent,
+              (SELECT dl.ip_address FROM download_logs dl WHERE dl.token = dp.token ORDER BY dl.downloaded_at DESC LIMIT 1) as last_ip
+       FROM download_permissions dp
+       LEFT JOIN orders o ON o.id = dp.order_id
+       ORDER BY COALESCE(last_downloaded_at, dp.created_at) DESC
+       LIMIT 150`
+    )
+    .all();
+
+  const logs = db
+    .prepare(
+      `SELECT dl.*, o.customer_name, o.customer_email, o.product_name, o.order_number,
+              dp.delivery_method, dp.file_path, dp.downloads_used, dp.download_limit, dp.revoked
+       FROM download_logs dl
+       LEFT JOIN orders o ON o.id = dl.order_id
+       LEFT JOIN download_permissions dp ON dp.token = dl.token
+       ORDER BY dl.downloaded_at DESC
+       LIMIT 150`
+    )
+    .all();
+
   const outbox = db.prepare('SELECT id, to_email, subject, status, error, created_at FROM email_outbox ORDER BY created_at DESC LIMIT 50').all();
   const privateFiles = fs.existsSync(PRIVATE_PRODUCTS_DIR) ? fs.readdirSync(PRIVATE_PRODUCTS_DIR) : [];
-  res.json({ permissions, logs, outbox, privateFiles });
+  res.json({ permissions, logs, downloadTracker: permissions, outbox, privateFiles });
 });
 
 adminRouter.post('/delivery/:token/revoke', requirePermission('delivery'), (req: AuthedRequest, res) => {
