@@ -267,7 +267,9 @@ test('08. Coupon validation, protected download rejection & secret-free backups'
       mode: 'verified_orders',
       enabled: true,
       sampleCustomerName: 'Aarav Mehta',
-      sampleAmount: 1299
+      customProductName: 'Instagram Growth Kit',
+      sampleAmount: 1299,
+      displayDurationSec: 7
     })
   });
   assert.equal(popupCreate.status, 200);
@@ -275,5 +277,7 @@ test('08. Coupon validation, protected download rejection & secret-free backups'
   const pubAfterPopup = await req('/api/public/store');
   assert.equal(pubAfterPopup.status, 200);
   assert.equal(pubAfterPopup.data.popups[0].sampleCustomerName, 'Aarav Mehta');
+  assert.equal(pubAfterPopup.data.popups[0].customProductName, 'Instagram Growth Kit');
+  assert.equal(pubAfterPopup.data.popups[0].displayDurationSec, 7);
   assert.equal(pubAfterPopup.data.popups[0].sampleAmount, 1299);
 });

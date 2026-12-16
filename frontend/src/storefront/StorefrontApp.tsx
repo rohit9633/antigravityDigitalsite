@@ -46,6 +46,7 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
   const [store, setStore] = useState<StorePayload | null>(null);
   const [checkoutProduct, setCheckoutProduct] = useState<ProductItem | null>(null);
   const [activePopupVisible, setActivePopupVisible] = useState(false);
+  const [popupIndex, setPopupIndex] = useState(0);
   const [cookieDismissed, setCookieDismissed] = useState(false);
 
   useEffect(() => {
@@ -65,12 +66,49 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
       .catch(() => {});
   }, [pageSlug, preview]);
 
-  // Timed Sales Popup display
+  // Timed Sales Popup rotation — slides in from left corner and stays for displayDurationSec
   useEffect(() => {
-    const popup = store?.popups?.[0];
-    if (!popup || !popup.enabled) return;
-    const t1 = setTimeout(() => setActivePopupVisible(true), (popup.firstDelaySec || 3) * 1000);
-    return () => clearTimeout(t1);
+    const enabledList = (store?.popups || []).filter((p) => p.enabled);
+    if (!enabledList.length) {
+      setActivePopupVisible(false);
+      return;
+    }
+
+    let cancelled = false;
+    let showTimer: ReturnType<typeof setTimeout> | undefined;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    let nextTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const runCycle = (idx: number, initialDelayMs: number) => {
+      if (cancelled) return;
+      const current = enabledList[idx % enabledList.length];
+      showTimer = setTimeout(() => {
+        if (cancelled) return;
+        setPopupIndex(idx % enabledList.length);
+        setActivePopupVisible(true);
+
+        const stayMs = Math.max(1, Number(current.displayDurationSec || 5)) * 1000;
+        hideTimer = setTimeout(() => {
+          if (cancelled) return;
+          setActivePopupVisible(false);
+          const gapMs =
+            enabledList.length > 1
+              ? Math.max(1000, Number(current.intervalSec || 3) * 1000)
+              : Math.max(3000, Number(current.intervalSec || 10) * 1000);
+          nextTimer = setTimeout(() => runCycle(idx + 1, 0), gapMs);
+        }, stayMs);
+      }, initialDelayMs);
+    };
+
+    const firstDelay = Math.max(1, Number(enabledList[0].firstDelaySec || 2)) * 1000;
+    runCycle(0, firstDelay);
+
+    return () => {
+      cancelled = true;
+      if (showTimer) clearTimeout(showTimer);
+      if (hideTimer) clearTimeout(hideTimer);
+      if (nextTimer) clearTimeout(nextTimer);
+    };
   }, [store]);
 
   if (!store) {
@@ -167,30 +205,37 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
     }
   };
 
-  const popup = store.popups?.[0];
+  const enabledPopups = (store.popups || []).filter((p) => p.enabled);
+  const popup = enabledPopups[popupIndex % Math.max(1, enabledPopups.length)];
+  const isMultiSlide = enabledPopups.length >= 2;
   const latestRealSale = store.recentVerifiedSales?.[0];
+  const popupProductLabel =
+    popup?.customProductName ||
+    store.products?.find((pr) => pr.id === popup?.productId)?.name ||
+    '';
 
   return (
     <>
       {renderTheme()}
 
-      {/* Sales Popup Widget */}
+      {/* Sales Popup Widget — slides cleanly from left corner (always left-corner when 2+ popups are active) */}
       {popup && popup.enabled && activePopupVisible && (
         <div
-          className={`fixed z-40 max-w-xs rounded-2xl shadow-2xl border p-3.5 flex items-center gap-3 ${
+          key={`${popup.id}-${popupIndex}`}
+          className={`fixed z-40 max-w-xs rounded-2xl shadow-2xl border p-3.5 flex items-center gap-3 animate-fk-slide-left ${
             popup.style === 'Dark Glass'
               ? 'bg-[#0F1130]/95 text-white border-white/15 backdrop-blur-md'
               : 'bg-white text-[#0F1028] border-[#E2E8F0]'
           } ${
-            popup.position === 'bottom-right'
-              ? 'bottom-20 sm:bottom-5 right-4'
-              : popup.position === 'top-left'
-                ? 'top-20 left-4'
-                : popup.position === 'top-right'
-                  ? 'top-20 right-4'
-                  : popup.position === 'bottom-center'
-                    ? 'bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2'
-                    : 'bottom-20 sm:bottom-5 left-4'
+            isMultiSlide || popup.position === 'bottom-left'
+              ? 'bottom-20 sm:bottom-5 left-4'
+              : popup.position === 'bottom-right'
+                ? 'bottom-20 sm:bottom-5 right-4'
+                : popup.position === 'top-left'
+                  ? 'top-20 left-4'
+                  : popup.position === 'top-right'
+                    ? 'top-20 right-4'
+                    : 'bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2'
           }`}
         >
           <div className="w-10 h-10 rounded-xl bg-[#F3EDFF] text-[#6722DD] flex items-center justify-center shrink-0">
@@ -207,9 +252,9 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
               </span>
             </div>
             <div className={`${popup.style === 'Dark Glass' ? 'text-slate-300' : 'text-[#64748B]'} truncate`}>
-              {popup.id === 'popup-verified-orders' && popup.mode === 'verified_orders' && latestRealSale
+              {popup.id === 'popup-verified-orders' && popup.mode === 'verified_orders' && latestRealSale && !popup.customProductName
                 ? `${latestRealSale.customerName} just purchased for ₹${Number(latestRealSale.amount || 0).toLocaleString('en-IN')}`
-                : `${popup.sampleCustomerName} just purchased for ₹${Number(popup.sampleAmount || 0).toLocaleString('en-IN')}`}
+                : `${popup.sampleCustomerName} just purchased ${popupProductLabel ? `${popupProductLabel} ` : ''}for ₹${Number(popup.sampleAmount || 0).toLocaleString('en-IN')}`}
             </div>
           </div>
           {popup.showCloseButton && (

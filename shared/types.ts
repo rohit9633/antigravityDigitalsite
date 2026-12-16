@@ -318,6 +318,7 @@ export interface SalesPopupConfig {
   position: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right' | 'bottom-center';
   animation: 'slide' | 'fade' | 'zoom' | 'bounce';
   productId: string;
+  customProductName?: string;
   customMessage: string;
   sampleCustomerName: string;
   sampleLocation: string;
