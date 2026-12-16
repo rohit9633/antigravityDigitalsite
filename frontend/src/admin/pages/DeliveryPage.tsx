@@ -60,7 +60,7 @@ export function DeliveryPage() {
   const [logs, setLogs] = useState<DownloadLogRow[]>([]);
   const [outbox, setOutbox] = useState<Array<{ id: string; to_email: string; subject: string; status: string; created_at: string }>>([]);
   const [privateFiles, setPrivateFiles] = useState<string[]>([]);
-  const [tab, setTab] = useState<'permissions' | 'logs' | 'emails'>('permissions');
+  const [tab, setTab] = useState<'tracker' | 'permissions' | 'logs' | 'emails'>('tracker');
   const [trackerQuery, setTrackerQuery] = useState('');
   const [methodFilter, setMethodFilter] = useState('all');
   const [toast, setToast] = useState('');
@@ -134,8 +134,34 @@ export function DeliveryPage() {
         </div>
       </div>
 
-      {/* NEW SECTION: Product Download Tracker (Name, Date, Email, Download, Button) */}
-      <section className="fk-card p-5 space-y-4 border-2 border-[#8543F8]/20">
+      {/* Segmented Control Tab Bar */}
+      <div className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[#F8F9FC] border border-[#E2E8F0] text-xs font-semibold">
+        {(
+          [
+            { id: 'tracker', label: 'Product Download Tracker' },
+            { id: 'permissions', label: 'Active Download Tokens' },
+            { id: 'logs', label: 'Download History' },
+            { id: 'emails', label: 'Email Delivery Outbox' }
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`px-4 py-2 rounded-xl transition cursor-pointer ${
+              tab === item.id
+                ? 'bg-[#6722DD] text-white shadow-xs'
+                : 'text-[#64748B] hover:text-[#0F1028] hover:bg-white/70'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: Product Download Tracker (Name, Date, Email, Download, Button) */}
+      {tab === 'tracker' && (
+      <section className="fk-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-[#0F1028]">Product Download Tracker</h2>
@@ -289,22 +315,7 @@ export function DeliveryPage() {
           </table>
         </div>
       </section>
-
-      {/* Sub-Tabs for Detailed Permissions, Raw Download Logs & Email Outbox */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-2 text-xs font-semibold">
-        {(['permissions', 'logs', 'emails'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={`px-3.5 py-2 rounded-xl capitalize transition ${
-              tab === t ? 'bg-[#6722DD] text-white' : 'bg-white border border-[#E2E8F0] text-[#64748B]'
-            }`}
-          >
-            {t === 'permissions' ? 'Active Download Tokens' : t === 'logs' ? 'Download History' : 'Email Delivery Outbox'}
-          </button>
-        ))}
-      </div>
+      )}
 
       {tab === 'permissions' && (
         <div className="fk-card overflow-hidden">
