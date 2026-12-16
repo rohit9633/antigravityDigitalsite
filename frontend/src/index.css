@@ -75,6 +75,39 @@ select:focus {
   animation: fk-fade-in 0.2s ease-out;
 }
 
+/* Stealth Black Scrollbar Thumb (blends seamlessly on scroll) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #000000 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #000000;
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #000000;
+}
+
+.fk-sidebar-nav {
+  scrollbar-width: thin;
+  scrollbar-color: #000000 transparent;
+}
+
+.fk-sidebar-nav::-webkit-scrollbar-thumb {
+  background-color: #000000;
+}
+
 /* Admin Panel Dark Mode (scoped strictly to .fk-admin-dark) */
 .fk-admin-dark {
   background-color: #080B18;

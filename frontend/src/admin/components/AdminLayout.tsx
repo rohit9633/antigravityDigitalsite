@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -30,7 +30,7 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth, type AuthAdmin } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api';
 
 export const ADMIN_MENUS = [
@@ -64,6 +64,168 @@ export function FramekitLogo({ collapsed = false }: { collapsed?: boolean }) {
     </div>
   );
 }
+
+interface SidebarContentProps {
+  isMobile?: boolean;
+  collapsed: boolean;
+  sidebarBg: string;
+  admin: AuthAdmin | null;
+  profileMenuOpen: boolean;
+  onToggleCollapsed: () => void;
+  onCloseMobile: () => void;
+  onToggleProfileMenu: () => void;
+  onGoSettings: () => void;
+  onLogout: () => void;
+}
+
+// Top-level stable Sidebar component so React NEVER unmounts/resets scroll on route clicks
+const SidebarContent = React.memo(function SidebarContent({
+  isMobile = false,
+  collapsed,
+  sidebarBg,
+  admin,
+  profileMenuOpen,
+  onToggleCollapsed,
+  onCloseMobile,
+  onToggleProfileMenu,
+  onGoSettings,
+  onLogout
+}: SidebarContentProps) {
+  const isSlim = collapsed && !isMobile;
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || isMobile) return;
+    try {
+      const saved = Number(sessionStorage.getItem('fk_sidebar_scroll') || 0);
+      if (saved > 0) nav.scrollTop = saved;
+    } catch {
+      // ignore
+    }
+  }, [isMobile]);
+
+  return (
+    <div className={`flex flex-col h-full ${sidebarBg} text-white select-none`}>
+      {/* Brand Header */}
+      <div className={`flex items-center ${isSlim ? 'justify-center px-2' : 'justify-between px-4'} h-16 shrink-0 border-b border-white/10`}>
+        <FramekitLogo collapsed={isSlim} />
+        {!isMobile && !isSlim && (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            title="Collapse sidebar"
+            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+        )}
+        {isMobile && (
+          <button type="button" onClick={onCloseMobile} className="p-1.5 rounded-lg text-slate-300 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+
+      {isSlim && !isMobile && (
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          title="Expand sidebar"
+          className="mx-auto mt-2 p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+      )}
+
+      {/* 16 Main Menus — scroll position stays rock-solid on every click */}
+      <nav
+        ref={navRef}
+        onScroll={(e) => {
+          if (isMobile) return;
+          try {
+            sessionStorage.setItem('fk_sidebar_scroll', String(e.currentTarget.scrollTop));
+          } catch {
+            // ignore
+          }
+        }}
+        className="fk-sidebar-nav flex-1 overflow-y-auto px-2.5 py-3 space-y-1"
+      >
+        {ADMIN_MENUS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              title={isSlim ? item.label : undefined}
+              onClick={() => {
+                if (isMobile) onCloseMobile();
+              }}
+              className={({ isActive }) =>
+                `flex items-center ${isSlim ? 'justify-center px-2' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-[13.5px] font-medium min-h-[40px] transition-colors ${
+                  isActive
+                    ? 'fk-nav-active text-white'
+                    : 'text-slate-300 hover:text-white hover:bg-white/8'
+                }`
+              }
+            >
+              <Icon className="w-[18px] h-[18px] shrink-0 stroke-[1.8]" />
+              {!isSlim && <span className="truncate">{item.label}</span>}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Admin Profile */}
+      <div className="p-3 border-t border-white/10 relative">
+        <button
+          type="button"
+          onClick={onToggleProfileMenu}
+          className={`w-full flex items-center ${isSlim ? 'justify-center' : 'gap-3'} p-2 rounded-xl hover:bg-white/10 transition text-left`}
+        >
+          <img
+            src={
+              admin?.avatarUrl ||
+              'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=160&q=80'
+            }
+            alt={admin?.name || 'Rohit Kumar'}
+            className="w-9 h-9 rounded-full object-cover ring-2 ring-[#8543F8]/60 shrink-0"
+          />
+          {!isSlim && (
+            <>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-semibold text-white truncate">{admin?.name || 'Rohit Kumar'}</div>
+                <div className="text-[11px] text-slate-400 capitalize">{admin?.role || 'Owner'}</div>
+              </div>
+              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+            </>
+          )}
+        </button>
+
+        {profileMenuOpen && (
+          <div className="absolute bottom-16 left-3 right-3 bg-[#171940] border border-white/15 rounded-xl shadow-xl p-1.5 z-50 text-[13px]">
+            <button
+              type="button"
+              onClick={onGoSettings}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-200 hover:bg-white/10 text-left"
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Account & Security</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-rose-300 hover:bg-rose-500/20 text-left"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -106,7 +268,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
     apiFetch<{ notifications: Array<{ id: string; action: string; resource: string; created_at: string }> }>('/api/admin/dashboard?range=7d')
       .then((d) => setNotifications(d.notifications || []))
       .catch(() => {});
-  }, [location.pathname]);
+  }, []);
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -142,122 +304,27 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
 
   const sidebarBg = collapsed ? 'bg-[#0D0E26]' : isBuilder ? 'bg-[#0E0D30]' : 'bg-[#0F1130]';
 
-  const SidebarContent = ({ isMobile = false }: { isMobile?: boolean }) => {
-    const isSlim = collapsed && !isMobile;
-    return (
-      <div className={`flex flex-col h-full ${sidebarBg} text-white select-none transition-all duration-200`}>
-        {/* Brand Header */}
-        <div className={`flex items-center ${isSlim ? 'justify-center px-2' : 'justify-between px-4'} h-16 shrink-0 border-b border-white/10`}>
-          <FramekitLogo collapsed={isSlim} />
-          {!isMobile && !isSlim && (
-            <button
-              onClick={toggleCollapsed}
-              title="Collapse sidebar"
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
-            >
-              <PanelLeftClose className="w-4 h-4" />
-            </button>
-          )}
-          {isMobile && (
-            <button onClick={() => setMobileOpen(false)} className="p-1.5 rounded-lg text-slate-300 hover:text-white">
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
-
-        {isSlim && !isMobile && (
-          <button
-            onClick={toggleCollapsed}
-            title="Expand sidebar"
-            className="mx-auto mt-2 p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
-          >
-            <PanelLeftOpen className="w-4 h-4" />
-          </button>
-        )}
-
-        {/* 16 Main Menus */}
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
-          {ADMIN_MENUS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                title={isSlim ? item.label : undefined}
-                className={({ isActive }) =>
-                  `flex items-center ${isSlim ? 'justify-center px-2' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-[13.5px] font-medium transition-all min-h-[40px] ${
-                    isActive
-                      ? 'fk-nav-active text-white'
-                      : 'text-slate-300 hover:text-white hover:bg-white/8'
-                  }`
-                }
-              >
-                <Icon className="w-[18px] h-[18px] shrink-0 stroke-[1.8]" />
-                {!isSlim && <span className="truncate">{item.label}</span>}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Bottom Admin Profile */}
-        <div className="p-3 border-t border-white/10 relative">
-          <button
-            onClick={() => setProfileMenuOpen((v) => !v)}
-            className={`w-full flex items-center ${isSlim ? 'justify-center' : 'gap-3'} p-2 rounded-xl hover:bg-white/10 transition text-left`}
-          >
-            <img
-              src={
-                admin?.avatarUrl ||
-                'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=160&q=80'
-              }
-              alt={admin?.name || 'Rohit Kumar'}
-              className="w-9 h-9 rounded-full object-cover ring-2 ring-[#8543F8]/60 shrink-0"
-            />
-            {!isSlim && (
-              <>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-semibold text-white truncate">{admin?.name || 'Rohit Kumar'}</div>
-                  <div className="text-[11px] text-slate-400 capitalize">{admin?.role || 'Owner'}</div>
-                </div>
-                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-              </>
-            )}
-          </button>
-
-          {profileMenuOpen && (
-            <div className="absolute bottom-16 left-3 right-3 bg-[#171940] border border-white/15 rounded-xl shadow-xl p-1.5 z-50 text-[13px]">
-              <button
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  navigate('/admin/settings');
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-200 hover:bg-white/10 text-left"
-              >
-                <LayoutGrid className="w-4 h-4" />
-                <span>Account & Security</span>
-              </button>
-              <button
-                onClick={async () => {
-                  await logout();
-                  navigate('/admin/login');
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-rose-300 hover:bg-rose-500/20 text-left"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Logout</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className={`min-h-screen flex transition-colors duration-200 ${darkMode ? 'fk-admin-dark bg-[#080B18] text-[#F8FAFC]' : 'bg-[#FEFEFE] text-[#0F1028]'}`}>
       {/* Desktop Sidebar */}
-      <aside className={`hidden lg:block shrink-0 sticky top-0 h-screen ${collapsed ? 'w-[70px]' : 'w-[235px]'} transition-all duration-200 z-30`}>
-        <SidebarContent />
+      <aside className={`hidden lg:block shrink-0 sticky top-0 h-screen ${collapsed ? 'w-[70px]' : 'w-[235px]'} z-30`}>
+        <SidebarContent
+          collapsed={collapsed}
+          sidebarBg={sidebarBg}
+          admin={admin}
+          profileMenuOpen={profileMenuOpen}
+          onToggleCollapsed={toggleCollapsed}
+          onCloseMobile={() => setMobileOpen(false)}
+          onToggleProfileMenu={() => setProfileMenuOpen((v) => !v)}
+          onGoSettings={() => {
+            setProfileMenuOpen(false);
+            navigate('/admin/settings');
+          }}
+          onLogout={async () => {
+            await logout();
+            navigate('/admin/login');
+          }}
+        />
       </aside>
 
       {/* Mobile Drawer */}
@@ -265,7 +332,25 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <aside className="relative w-[260px] max-w-[82vw] h-full z-10">
-            <SidebarContent isMobile />
+            <SidebarContent
+              isMobile
+              collapsed={false}
+              sidebarBg={sidebarBg}
+              admin={admin}
+              profileMenuOpen={profileMenuOpen}
+              onToggleCollapsed={toggleCollapsed}
+              onCloseMobile={() => setMobileOpen(false)}
+              onToggleProfileMenu={() => setProfileMenuOpen((v) => !v)}
+              onGoSettings={() => {
+                setProfileMenuOpen(false);
+                setMobileOpen(false);
+                navigate('/admin/settings');
+              }}
+              onLogout={async () => {
+                await logout();
+                navigate('/admin/login');
+              }}
+            />
           </aside>
         </div>
       )}
@@ -276,6 +361,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
         <header className="h-16 bg-[#FEFEFE] border-b border-[#E2E8F0] px-4 lg:px-7 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="flex items-center gap-3 flex-1 max-w-xl">
             <button
+              type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
               className="lg:hidden p-2 rounded-xl border border-[#E2E8F0] text-[#0F1028] hover:bg-[#F8F9FC] min-w-[44px] min-h-[44px] flex items-center justify-center"
@@ -312,6 +398,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
             {/* Notification Bell */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notifications"
                 className="relative w-10 h-10 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F8F9FC] flex items-center justify-center text-[#0F1028] transition"
@@ -326,7 +413,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
                 <div className="absolute right-0 mt-2 w-80 max-w-[90vw] bg-white border border-[#E2E8F0] rounded-2xl shadow-xl p-3 z-40">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#E2E8F0]">
                     <span className="text-[13px] font-semibold">Recent Activity</span>
-                    <button onClick={() => setNotifOpen(false)} className="text-xs text-[#64748B] hover:text-[#0F1028]">
+                    <button type="button" onClick={() => setNotifOpen(false)} className="text-xs text-[#64748B] hover:text-[#0F1028]">
                       Close
                     </button>
                   </div>
@@ -362,7 +449,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 lg:p-7 animate-fk-in">{children}</main>
+        <main className="flex-1 p-4 lg:p-7">{children}</main>
       </div>
     </div>
   );
