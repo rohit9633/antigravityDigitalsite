@@ -14,7 +14,11 @@ import { BACKUPS_DIR, PRIVATE_PRODUCTS_DIR, PUBLIC_MEDIA_DIR } from '../config.j
 import { db, deleteDoc, getDoc, listDocs, setDoc, writeAuditLog } from '../db/sqlite.js';
 import { requireAuth, requireOwner, requirePermission, type AuthedRequest } from '../security/auth.js';
 import { sanitizeFilename, validateHttpUrl } from '../security/sanitize.js';
-import { getDashboardAnalytics } from '../services/analytics.js';
+import {
+  getDashboardAnalytics,
+  type ChartGranularity,
+  type DashboardRange
+} from '../services/analytics.js';
 import { fulfillOrderDelivery, sendDeliveryEmail } from '../services/delivery.js';
 import { getGatewayPublicConfig } from '../services/payments.js';
 
@@ -28,8 +32,11 @@ const mediaUpload = multer({
 
 // 01. Dashboard & Analytics
 adminRouter.get('/dashboard', (req, res) => {
-  const range = (req.query.range as 'today' | '7d' | '30d' | '12m') || '7d';
-  const analytics = getDashboardAnalytics(range);
+  const range = (req.query.range as DashboardRange) || '7d';
+  const startDate = typeof req.query.startDate === 'string' ? req.query.startDate : undefined;
+  const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : undefined;
+  const granularity = (req.query.granularity as ChartGranularity) || 'auto';
+  const analytics = getDashboardAnalytics(range, { startDate, endDate, granularity });
   const themes = listDocs('themes');
   const buttons = listDocs<ButtonConfig>('buttons');
   const paymentConfig = getGatewayPublicConfig();

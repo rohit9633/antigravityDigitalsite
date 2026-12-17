@@ -380,3 +380,24 @@ test('09. Settings (General 20, SEO 14, Notifications 15, Admin Profile 12, Robo
   assert.ok(sessRes.data.sessions.length >= 1);
   assert.ok(sessRes.data.lastLogin);
 });
+
+test('10. Dashboard Custom Date range & Hourly / Monthly graph granularity', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const customHourly = await req(
+    `/api/admin/dashboard?range=custom&startDate=${today}&endDate=${today}&granularity=hour`
+  );
+  assert.equal(customHourly.status, 200);
+  assert.equal(customHourly.data.range, 'custom');
+  assert.equal(customHourly.data.granularity, 'hour');
+  assert.equal(customHourly.data.startDate, today);
+  assert.equal(customHourly.data.endDate, today);
+  assert.equal(customHourly.data.salesChart.length, 24);
+  assert.ok(customHourly.data.salesChart[0].fullTime.includes('00:00'));
+  assert.equal(customHourly.data.hourlyBreakdown.length, 24);
+
+  const yearlyRes = await req('/api/admin/dashboard?range=12m');
+  assert.equal(yearlyRes.status, 200);
+  assert.equal(yearlyRes.data.granularity, 'month');
+  assert.equal(yearlyRes.data.salesChart.length, 12);
+  assert.equal(yearlyRes.data.hourlyBreakdown.length, 24);
+});

@@ -28,8 +28,19 @@ import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
 
+interface ChartPoint {
+  label: string;
+  fullTime?: string;
+  sales: number;
+  orders: number;
+  visitors: number;
+}
+
 interface DashboardResponse {
   range: string;
+  granularity: 'hour' | 'day' | 'month';
+  startDate: string;
+  endDate: string;
   summary: {
     revenue: number;
     orders: number;
@@ -45,7 +56,8 @@ interface DashboardResponse {
     totalCustomers: number;
     totalDownloads: number;
   };
-  salesChart: Array<{ label: string; sales: number; orders: number; visitors: number }>;
+  salesChart: ChartPoint[];
+  hourlyBreakdown?: ChartPoint[];
   trafficSources: Array<{ source: string; count: number }>;
   devices: Array<{ device: string; count: number }>;
   gatewayStats: Array<{ gateway: string; count: number; revenue: number }>;
@@ -79,9 +91,41 @@ function MiniSparkline() {
   );
 }
 
+function toYmdInput(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function CustomSalesTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: ChartPoint }> }) {
+  if (!active || !payload?.length) return null;
+  const pt = payload[0].payload;
+  return (
+    <div className="rounded-xl bg-[#0F1130] text-white px-3.5 py-2.5 text-xs shadow-xl border border-white/10 space-y-1">
+      <div className="font-bold text-purple-200">{pt.fullTime || pt.label}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-slate-300">Revenue:</span>
+        <strong className="text-white">₹{Number(pt.sales || 0).toLocaleString('en-IN')}</strong>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-slate-300">Orders:</span>
+        <strong className="text-[#22C55E]">{pt.orders ?? 0}</strong>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-slate-300">Visitors:</span>
+        <strong className="text-sky-300">{pt.visitors ?? 0}</strong>
+      </div>
+    </div>
+  );
+}
+
 export function DashboardPage() {
   const navigate = useNavigate();
-  const [range, setRange] = useState<'today' | '7d' | '30d' | '12m'>('7d');
+  const [range, setRange] = useState<'today' | '7d' | '30d' | '12m' | 'custom'>('7d');
+  const [customStart, setCustomStart] = useState(() => toYmdInput(new Date(Date.now() - 6 * 86400000)));
+  const [customEnd, setCustomEnd] = useState(() => toYmdInput(new Date()));
+  const [granularity, setGranularity] = useState<'auto' | 'hour' | 'day' | 'month'>('auto');
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'reports'>('overview');
   const [loading, setLoading] = useState(true);
@@ -99,10 +143,20 @@ export function DashboardPage() {
     emitAdminChangePopup(msg);
   };
 
-  const loadDashboard = async (r = range) => {
+  const loadDashboard = async (
+    r = range,
+    g = granularity,
+    sDate = customStart,
+    eDate = customEnd
+  ) => {
     setLoading(true);
     try {
-      const res = await apiFetch<DashboardResponse>(`/api/admin/dashboard?range=${r}`);
+      const qs = new URLSearchParams({ range: r, granularity: g });
+      if (r === 'custom') {
+        if (sDate) qs.set('startDate', sDate);
+        if (eDate) qs.set('endDate', eDate);
+      }
+      const res = await apiFetch<DashboardResponse>(`/api/admin/dashboard?${qs.toString()}`);
       setData(res);
       if (res.primaryBuyButton) {
         setButtonText(res.primaryBuyButton.text);
@@ -116,8 +170,8 @@ export function DashboardPage() {
   };
 
   useEffect(() => {
-    loadDashboard(range);
-  }, [range]);
+    loadDashboard(range, granularity, customStart, customEnd);
+  }, [range, granularity]);
 
   const handlePublish = async () => {
     setPublishing(true);
@@ -197,32 +251,75 @@ export function DashboardPage() {
         {/* CENTER AREA */}
         <div className="flex-1 min-w-0 w-full space-y-5">
           {/* Heading + Date Range + Publish */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-[26px] font-bold tracking-tight text-[#0F1028]">Dashboard</h1>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-[26px] font-bold tracking-tight text-[#0F1028]">Dashboard</h1>
 
-            <div className="flex items-center gap-2.5">
-              <CustomSelect
-                value={range}
-                onChange={(val) => setRange(val as 'today' | '7d' | '30d' | '12m')}
-                icon={<Calendar className="w-4 h-4" />}
-                className="min-w-[155px]"
-                options={[
-                  { value: 'today', label: 'Today' },
-                  { value: '7d', label: 'Last 7 days' },
-                  { value: '30d', label: 'Last 30 days' },
-                  { value: '12m', label: 'Last 12 months' }
-                ]}
-              />
+              <div className="flex flex-wrap items-center gap-2.5">
+                <CustomSelect
+                  value={range}
+                  onChange={(val) => setRange(val as 'today' | '7d' | '30d' | '12m' | 'custom')}
+                  icon={<Calendar className="w-4 h-4" />}
+                  className="min-w-[165px]"
+                  options={[
+                    { value: 'today', label: 'Today (Hourly)' },
+                    { value: '7d', label: 'Last 7 days' },
+                    { value: '30d', label: 'Last 30 days' },
+                    { value: '12m', label: 'Last 12 months' },
+                    { value: 'custom', label: 'Custom Date' }
+                  ]}
+                />
 
-              <button
-                onClick={handlePublish}
-                disabled={publishing}
-                className="h-10 px-4 rounded-xl bg-[#6722DD] hover:bg-[#5A1BC8] text-white text-[13.5px] font-semibold flex items-center gap-2 shadow-sm transition disabled:opacity-60"
-              >
-                <CloudUpload className="w-4 h-4" />
-                <span>{publishing ? 'Publishing...' : 'Publish'}</span>
-              </button>
+                <button
+                  onClick={handlePublish}
+                  disabled={publishing}
+                  className="h-10 px-4 rounded-xl bg-[#6722DD] hover:bg-[#5A1BC8] text-white text-[13.5px] font-semibold flex items-center gap-2 shadow-sm transition disabled:opacity-60"
+                >
+                  <CloudUpload className="w-4 h-4" />
+                  <span>{publishing ? 'Publishing...' : 'Publish'}</span>
+                </button>
+              </div>
             </div>
+
+            {range === 'custom' && (
+              <div className="fk-card p-3 flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="font-semibold text-[#0F1028]">Custom Date Range:</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#64748B]">From</span>
+                  <input
+                    type="date"
+                    value={customStart}
+                    onChange={(e) => setCustomStart(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F1028] font-medium"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#64748B]">To</span>
+                  <input
+                    type="date"
+                    value={customEnd}
+                    onChange={(e) => setCustomEnd(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F1028] font-medium"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await loadDashboard('custom', granularity, customStart, customEnd);
+                    showToast(`Date Filter Applied: ${customStart} to ${customEnd}`);
+                  }}
+                  className="h-8 px-3.5 rounded-lg bg-[#6722DD] hover:bg-[#5A1BC8] text-white font-semibold"
+                >
+                  Apply Date
+                </button>
+                {data?.startDate && (
+                  <span className="text-[#64748B] ml-auto">
+                    Showing: <strong className="text-[#0F1028]">{data.startDate}</strong> to{' '}
+                    <strong className="text-[#0F1028]">{data.endDate}</strong>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 3 Metric Cards */}
@@ -293,7 +390,7 @@ export function DashboardPage() {
           {/* Sales Overview Chart Card */}
           <div className="fk-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-[17px] font-bold text-[#0F1028]">Sales overview</h2>
                 <div className="flex bg-[#F8F9FC] p-0.5 rounded-lg border border-[#E2E8F0] text-xs">
                   <button
@@ -312,6 +409,27 @@ export function DashboardPage() {
                   >
                     Detailed Reports
                   </button>
+                </div>
+
+                {/* Time / Hour / Day / Month Granularity Switcher */}
+                <div className="flex bg-[#F8F9FC] p-0.5 rounded-lg border border-[#E2E8F0] text-[11px]">
+                  {[
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'hour', label: 'Hourly (24h)' },
+                    { id: 'day', label: 'Daily' },
+                    { id: 'month', label: 'Monthly' }
+                  ].map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setGranularity(g.id as 'auto' | 'hour' | 'day' | 'month')}
+                      className={`px-2 py-1 rounded-md font-semibold transition ${
+                        granularity === g.id ? 'bg-white text-[#6722DD] shadow-xs' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -351,17 +469,16 @@ export function DashboardPage() {
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                      <XAxis dataKey="label" tick={{ fill: '#64748B', fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fill: '#64748B', fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#0F1130',
-                          border: 'none',
-                          borderRadius: '10px',
-                          color: '#fff',
-                          fontSize: '12px'
-                        }}
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: '#64748B', fontSize: 11 }}
+                        interval="preserveStartEnd"
+                        minTickGap={14}
+                        axisLine={false}
+                        tickLine={false}
                       />
+                      <YAxis tick={{ fill: '#64748B', fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <Tooltip content={<CustomSalesTooltip />} />
                       <Area
                         type="monotone"
                         dataKey="sales"
@@ -408,6 +525,34 @@ export function DashboardPage() {
                       <div key={p.name} className="flex justify-between gap-2">
                         <span className="truncate">{p.name}</span>
                         <strong className="text-[#0F1028] shrink-0">₹{p.revenue}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 24-Hour Time Activity Strip */}
+                <div className="md:col-span-3 p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0]">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-[#0F1028]">
+                      Hourly Time Breakdown (00:00 – 23:00 • {data?.startDate} to {data?.endDate})
+                    </span>
+                    <span className="text-[11px] text-[#64748B]">All 24 Hours</span>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8 gap-1.5">
+                    {(data?.hourlyBreakdown || []).map((hr) => (
+                      <div
+                        key={hr.label}
+                        className={`p-2 rounded-lg border text-[11px] ${
+                          hr.sales > 0 || hr.orders > 0 || hr.visitors > 0
+                            ? 'bg-purple-50 border-purple-200'
+                            : 'bg-white border-[#E2E8F0]'
+                        }`}
+                      >
+                        <div className="font-bold text-[#0F1028]">{hr.label}</div>
+                        <div className="text-[#6722DD] font-semibold">₹{hr.sales}</div>
+                        <div className="text-[#64748B]">
+                          {hr.orders} ord • {hr.visitors} vis
+                        </div>
                       </div>
                     ))}
                   </div>
