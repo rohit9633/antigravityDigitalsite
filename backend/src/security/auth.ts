@@ -12,6 +12,15 @@ export interface AdminUser {
   emailVerified: boolean;
   twoFactorEnabled: boolean;
   avatarUrl: string;
+  mobile: string;
+  recoveryEmail: string;
+  preferredLanguage: string;
+  notificationPrefs: {
+    orderAlerts: boolean;
+    failedPaymentAlerts: boolean;
+    weeklySummary: boolean;
+    lowDownloadAlerts: boolean;
+  };
   active: boolean;
 }
 
@@ -151,7 +160,8 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
   const row = db
     .prepare(
       `SELECT s.id as session_id, s.last_verified_at, s.expires_at, s.revoked,
-              a.id, a.email, a.name, a.role, a.permissions, a.email_verified, a.two_factor_enabled, a.avatar_url, a.active
+              a.id, a.email, a.name, a.role, a.permissions, a.email_verified, a.two_factor_enabled, a.avatar_url,
+              a.mobile, a.recovery_email, a.preferred_language, a.notification_prefs, a.active
        FROM admin_sessions s
        JOIN admins a ON a.id = s.admin_id
        WHERE s.token_hash = ?`
@@ -170,6 +180,10 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
         email_verified: number;
         two_factor_enabled: number;
         avatar_url: string;
+        mobile: string;
+        recovery_email: string;
+        preferred_language: string;
+        notification_prefs: string;
         active: number;
       }
     | undefined;
@@ -177,6 +191,13 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
   if (!row || row.revoked === 1 || row.active !== 1 || new Date(row.expires_at).getTime() < Date.now()) {
     res.status(401).json({ error: 'Invalid or expired session' });
     return;
+  }
+
+  let parsedPrefs = { orderAlerts: true, failedPaymentAlerts: true, weeklySummary: true, lowDownloadAlerts: true };
+  try {
+    if (row.notification_prefs) parsedPrefs = { ...parsedPrefs, ...JSON.parse(row.notification_prefs) };
+  } catch {
+    // fallback defaults
   }
 
   req.admin = {
@@ -188,6 +209,10 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
     emailVerified: row.email_verified === 1,
     twoFactorEnabled: row.two_factor_enabled === 1,
     avatarUrl: row.avatar_url || '',
+    mobile: row.mobile || '',
+    recoveryEmail: row.recovery_email || '',
+    preferredLanguage: row.preferred_language || 'hi-en',
+    notificationPrefs: parsedPrefs,
     active: row.active === 1
   };
   req.sessionId = row.session_id;

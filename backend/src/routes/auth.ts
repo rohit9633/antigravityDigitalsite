@@ -173,11 +173,70 @@ authRouter.get('/sessions', requireAuth, (req: AuthedRequest, res) => {
     .prepare(
       'SELECT id, user_agent, ip_address, last_verified_at, expires_at, created_at, revoked FROM admin_sessions WHERE admin_id = ? ORDER BY created_at DESC LIMIT 20'
     )
-    .all(req.admin!.id);
+    .all(req.admin!.id) as Array<{ id: string; user_agent: string; ip_address: string; created_at: string; revoked: number }>;
   const history = db
     .prepare('SELECT id, action, ip_address, created_at FROM audit_logs WHERE actor_email = ? ORDER BY created_at DESC LIMIT 20')
     .all(req.admin!.email);
-  res.json({ sessions, currentSessionId: req.sessionId, loginHistory: history });
+  const lastLogin = sessions[0] || null;
+  res.json({ sessions, currentSessionId: req.sessionId, loginHistory: history, lastLogin });
+});
+
+authRouter.delete('/sessions/:id', requireAuth, (req: AuthedRequest, res) => {
+  const sessId = String(req.params.id);
+  db.prepare('UPDATE admin_sessions SET revoked = 1 WHERE id = ? AND admin_id = ?').run(sessId, req.admin!.id);
+  writeAuditLog(req.admin!.email, 'session_revoked', 'admin_sessions', { sessionId: sessId }, req.ip || '');
+  res.json({ ok: true });
+});
+
+authRouter.put('/profile', requireAuth, (req: AuthedRequest, res) => {
+  const schema = z.object({
+    name: z.string().min(2).max(80),
+    email: z.string().email(),
+    avatarUrl: z.string().max(500).optional(),
+    mobile: z.string().max(30).optional(),
+    recoveryEmail: z.string().email().or(z.literal('')).optional(),
+    preferredLanguage: z.enum(['en', 'hi', 'hi-en']).optional(),
+    notificationPrefs: z
+      .object({
+        orderAlerts: z.boolean(),
+        failedPaymentAlerts: z.boolean(),
+        weeklySummary: z.boolean(),
+        lowDownloadAlerts: z.boolean()
+      })
+      .optional()
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Valid name, email, and recovery email format are required.' });
+    return;
+  }
+
+  const nextEmail = parsed.data.email.toLowerCase().trim();
+  const conflict = db
+    .prepare('SELECT id FROM admins WHERE email = ? AND id != ?')
+    .get(nextEmail, req.admin!.id) as { id: string } | undefined;
+  if (conflict) {
+    res.status(409).json({ error: 'This email address is already in use by another account.' });
+    return;
+  }
+
+  db.prepare(
+    `UPDATE admins
+     SET name = ?, email = ?, avatar_url = ?, mobile = ?, recovery_email = ?, preferred_language = ?, notification_prefs = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(
+    parsed.data.name.trim(),
+    nextEmail,
+    parsed.data.avatarUrl ?? req.admin!.avatarUrl,
+    parsed.data.mobile ?? req.admin!.mobile,
+    parsed.data.recoveryEmail ?? req.admin!.recoveryEmail,
+    parsed.data.preferredLanguage ?? req.admin!.preferredLanguage,
+    JSON.stringify(parsed.data.notificationPrefs ?? req.admin!.notificationPrefs),
+    new Date().toISOString(),
+    req.admin!.id
+  );
+  writeAuditLog(nextEmail, 'admin_profile_updated', 'admins', { name: parsed.data.name }, req.ip || '');
+  res.json({ ok: true });
 });
 
 authRouter.post('/change-password', requireAuth, (req: AuthedRequest, res) => {

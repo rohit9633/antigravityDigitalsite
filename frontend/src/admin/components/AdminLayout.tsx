@@ -314,6 +314,15 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
     emitAdminChangePopup(next ? 'Theme Changed: Dark Mode' : 'Theme Changed: Light Mode');
   };
 
+  useEffect(() => {
+    const syncDark = (ev: Event) => {
+      const next = Boolean((ev as CustomEvent<boolean>).detail);
+      setDarkMode(next);
+    };
+    window.addEventListener('fk-dark-mode-sync', syncDark);
+    return () => window.removeEventListener('fk-dark-mode-sync', syncDark);
+  }, []);
+
   const handleSearch = (val: string) => {
     setLocalSearch(val);
     if (onSearchChange) onSearchChange(val);

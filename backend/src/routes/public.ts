@@ -294,6 +294,16 @@ publicRouter.get('/sitemap.xml', (req, res) => {
 
 publicRouter.get('/robots.txt', (req, res) => {
   const origin = `${req.protocol}://${req.get('host')}`;
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  const seo = settings.seo || {};
   res.setHeader('Content-Type', 'text/plain');
+  if (seo.indexingEnabled === false) {
+    res.send(`User-agent: *\nDisallow: /\n`);
+    return;
+  }
+  if (seo.robotsTxt && String(seo.robotsTxt).trim()) {
+    res.send(String(seo.robotsTxt));
+    return;
+  }
   res.send(`User-agent: *\nAllow: /\nDisallow: /admin/\nSitemap: ${origin}/api/public/sitemap.xml\n`);
 });

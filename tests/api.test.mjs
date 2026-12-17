@@ -281,3 +281,102 @@ test('08. Coupon validation, protected download rejection & secret-free backups'
   assert.equal(pubAfterPopup.data.popups[0].displayDurationSec, 7);
   assert.equal(pubAfterPopup.data.popups[0].sampleAmount, 1299);
 });
+
+test('09. Settings (General 20, SEO 14, Notifications 15, Admin Profile 12, Robots & Broken Links)', async () => {
+  // Read initial settings + auditLogs
+  const initialRes = await req('/api/admin/settings');
+  assert.equal(initialRes.status, 200);
+  assert.ok(initialRes.data.settings);
+  assert.ok(Array.isArray(initialRes.data.auditLogs));
+
+  // Save General (20), Custom Social Links, SEO (14), and Notifications (15)
+  const updatedSettings = {
+    ...initialRes.data.settings,
+    brandName: 'Creator Academy Pro',
+    websiteDescription: 'Complete digital products storefront',
+    businessName: 'Framekit Digital Pvt Ltd',
+    businessAddress: 'Patna, Bihar, India',
+    contactNumber: '+91 9876543210',
+    supportTiming: '10 AM - 7 PM IST',
+    timezone: 'Asia/Kolkata',
+    dateFormat: 'DD/MM/YYYY',
+    websiteEnabled: true,
+    maintenanceMode: false,
+    maintenanceMessage: 'Back in 10 minutes!',
+    guestCheckoutEnabled: true,
+    customerLoginEnabled: false,
+    customSocialLinks: [
+      { id: 'soc_custom_1', platform: 'Telegram', url: 'https://t.me/creatoracademy', enabled: true }
+    ],
+    seo: {
+      defaultTitle: 'Creator Academy Pro — Digital Store',
+      metaDescription: 'Learn digital creation & download tools',
+      keywords: 'creator, course, ebook',
+      indexingEnabled: false,
+      robotsTxt: 'User-agent: *\nAllow: /',
+      canonicalUrl: 'https://creatoracademy.framekit.app/',
+      redirects: [{ id: 'r1', from: '/old-offer', to: '/home', type: '301' }]
+    },
+    notifications: {
+      newOrderAlert: true,
+      paymentSuccessAlert: true,
+      paymentFailedAlert: true,
+      newCustomerAlert: true,
+      refundRequestAlert: true,
+      newReviewAlert: true,
+      adminLoginAlert: true,
+      deliveryFailedAlert: true,
+      browserPushEnabled: true,
+      emailNotificationEnabled: true,
+      whatsappNotificationEnabled: false,
+      telegramNotificationEnabled: true,
+      telegramChatId: '-100999888',
+      soundEnabled: true,
+      customNotificationMessage: 'New order {{orderNumber}} for ₹{{amount}}'
+    }
+  };
+
+  const saveRes = await req('/api/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify(updatedSettings)
+  });
+  assert.equal(saveRes.status, 200);
+
+  // Verify persistence
+  const afterSave = await req('/api/admin/settings');
+  assert.equal(afterSave.data.settings.brandName, 'Creator Academy Pro');
+  assert.equal(afterSave.data.settings.seo.indexingEnabled, false);
+  assert.equal(afterSave.data.settings.notifications.telegramChatId, '-100999888');
+
+  // Verify robots.txt enforces Disallow: / when indexingEnabled === false
+  const robotsRes = await fetch(`${baseUrl}/api/public/robots.txt`);
+  assert.equal(robotsRes.status, 200);
+  const robotsText = await robotsRes.text();
+  assert.ok(robotsText.includes('Disallow: /'));
+
+  // Run Broken Link Scan (SEO #13)
+  const scanRes = await req('/api/admin/seo/broken-links-scan', { method: 'POST' });
+  assert.equal(scanRes.status, 200);
+  assert.ok(typeof scanRes.data.totalChecked === 'number');
+  assert.ok(Array.isArray(scanRes.data.report));
+
+  // Update Admin Profile (mobile, recoveryEmail, preferredLanguage, notificationPrefs)
+  const profRes = await req('/api/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify({
+      name: 'Rohit Kumar',
+      email: 'rohtjan4@gmail.com',
+      mobile: '+91 9876543210',
+      recoveryEmail: 'backup@framekit.app',
+      preferredLanguage: 'hi',
+      notificationPrefs: { orderAlerts: true, failedPaymentAlerts: true, weeklySummary: false, lowDownloadAlerts: true }
+    })
+  });
+  assert.equal(profRes.status, 200);
+
+  const sessRes = await req('/api/auth/sessions');
+  assert.equal(sessRes.status, 200);
+  assert.ok(Array.isArray(sessRes.data.sessions));
+  assert.ok(sessRes.data.sessions.length >= 1);
+  assert.ok(sessRes.data.lastLogin);
+});

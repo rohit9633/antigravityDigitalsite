@@ -148,8 +148,20 @@ function buildAdminChangeLabel(
     const page = resData.page as Record<string, unknown> | undefined;
     return { title: `Page Saved: ${String(page?.title || reqBody.title || 'Page')}`, detail: '' };
   }
+  if (url.includes('/api/admin/seo/broken-links-scan')) {
+    return {
+      title: 'Broken Link Scan Completed',
+      detail: `${Number(resData.brokenCount || 0)} broken / ${Number(resData.totalChecked || 0)} checked`
+    };
+  }
   if (url.includes('/api/admin/settings')) {
     return { title: `Settings Saved: ${String(reqBody.storeName || 'Store Settings')}`, detail: '' };
+  }
+  if (url.includes('/api/auth/profile')) {
+    return { title: `Admin Profile Updated: ${String(reqBody.name || 'Owner')}`, detail: '' };
+  }
+  if (url.includes('/api/auth/sessions/') && m === 'DELETE') {
+    return { title: 'Device Session Logged Out', detail: '' };
   }
   if (url.includes('/api/admin/backups/create')) {
     const bak = resData.backup as Record<string, unknown> | undefined;

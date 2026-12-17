@@ -150,6 +150,20 @@ db.exec(`
   );
 `);
 
+// Safe idempotent migrations for Admin Profile extended fields
+for (const sql of [
+  "ALTER TABLE admins ADD COLUMN mobile TEXT DEFAULT ''",
+  "ALTER TABLE admins ADD COLUMN recovery_email TEXT DEFAULT ''",
+  "ALTER TABLE admins ADD COLUMN preferred_language TEXT DEFAULT 'hi-en'",
+  `ALTER TABLE admins ADD COLUMN notification_prefs TEXT DEFAULT '{"orderAlerts":true,"failedPaymentAlerts":true,"weeklySummary":true,"lowDownloadAlerts":true}'`
+]) {
+  try {
+    db.exec(sql);
+  } catch {
+    // column already exists
+  }
+}
+
 export function getDoc<T>(collection: string, id: string): T | null {
   const row = db.prepare('SELECT data FROM kv_docs WHERE collection = ? AND id = ?').get(collection, id) as
     | { data: string }

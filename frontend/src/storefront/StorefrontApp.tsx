@@ -53,6 +53,60 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
     apiFetch<StorePayload>(`/api/public/store?page=${encodeURIComponent(pageSlug)}&preview=${preview ? '1' : '0'}`)
       .then((res) => {
         setStore(res);
+        // Apply dynamic SEO Title, Favicon, and Redirect rules from Admin Settings
+        const seo = res.settings?.seo || {};
+        if (seo.defaultTitle || res.settings?.storeName) {
+          document.title = seo.defaultTitle || res.settings.storeName;
+        }
+        const upsertMeta = (name: string, content: string) => {
+          if (!content) return;
+          let m = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+          if (!m) {
+            m = document.createElement('meta');
+            m.name = name;
+            document.head.appendChild(m);
+          }
+          m.content = content;
+        };
+        if (seo.metaDescription) upsertMeta('description', seo.metaDescription);
+        if (seo.keywords) upsertMeta('keywords', seo.keywords);
+        if (seo.googleSearchConsoleCode) upsertMeta('google-site-verification', seo.googleSearchConsoleCode);
+        if (seo.indexingEnabled === false) upsertMeta('robots', 'noindex, nofollow');
+        if (seo.canonicalUrl) {
+          let can = document.querySelector<HTMLLinkElement>("link[rel='canonical']");
+          if (!can) {
+            can = document.createElement('link');
+            can.rel = 'canonical';
+            document.head.appendChild(can);
+          }
+          can.href = seo.canonicalUrl;
+        }
+        if (seo.structuredData) {
+          let ld = document.querySelector<HTMLScriptElement>('script[data-fk-jsonld="1"]');
+          if (!ld) {
+            ld = document.createElement('script');
+            ld.type = 'application/ld+json';
+            ld.setAttribute('data-fk-jsonld', '1');
+            document.head.appendChild(ld);
+          }
+          ld.textContent = seo.structuredData;
+        }
+        if (res.settings?.faviconUrl) {
+          let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+          if (!link) {
+            link = document.createElement('link');
+            link.rel = 'icon';
+            document.head.appendChild(link);
+          }
+          link.href = res.settings.faviconUrl;
+        }
+        const matchedRedirect = (seo.redirects || []).find(
+          (r: { from: string; to: string }) => r.from && r.to && r.from === window.location.pathname
+        );
+        if (matchedRedirect) {
+          window.location.replace(matchedRedirect.to);
+          return;
+        }
         // Track genuine PageView
         apiFetch('/api/public/track', {
           method: 'POST',
@@ -119,12 +173,17 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
     );
   }
 
-  if (store.settings?.maintenanceMode && !preview) {
+  if ((store.settings?.maintenanceMode || store.settings?.websiteEnabled === false) && !preview) {
     return (
       <div className="min-h-screen bg-[#080B16] text-white flex items-center justify-center p-6 text-center">
-        <div className="max-w-md space-y-2">
-          <h1 className="text-2xl font-bold">Store Under Maintenance</h1>
-          <p className="text-sm text-slate-300">We are updating our digital catalog. Please check back shortly.</p>
+        <div className="max-w-md space-y-3 rounded-2xl border border-white/10 bg-white/5 p-6">
+          <h1 className="text-2xl font-bold">
+            {store.settings?.websiteEnabled === false ? 'Store Currently Offline' : 'Store Under Maintenance'}
+          </h1>
+          <p className="text-sm text-slate-300">
+            {store.settings?.maintenanceMessage ||
+              'We are updating our digital catalog. Please check back shortly.'}
+          </p>
         </div>
       </div>
     );

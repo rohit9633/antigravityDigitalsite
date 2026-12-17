@@ -756,6 +756,58 @@ adminRouter.put('/settings', requireOwner, (req: AuthedRequest, res) => {
   res.json({ ok: true, settings: req.body });
 });
 
+adminRouter.post('/seo/broken-links-scan', requirePermission('pages'), async (_req, res) => {
+  const buttons = listDocs<ButtonConfig>('buttons');
+  const pages = listDocs<{ id: string; slug: string; title: string; status: string }>('pages');
+  const products = listDocs<ProductItem>('products');
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+
+  const urlsToCheck: Array<{ source: string; url: string }> = [];
+  for (const b of buttons) {
+    if (b.redirectUrl) urlsToCheck.push({ source: `Button: ${b.name}`, url: b.redirectUrl });
+  }
+  for (const p of products) {
+    if (p.thumbnailUrl && p.thumbnailUrl.startsWith('http')) {
+      urlsToCheck.push({ source: `Product Thumbnail: ${p.name}`, url: p.thumbnailUrl });
+    }
+  }
+  const socialLinks: Array<{ platform: string; url: string }> = settings.customSocialLinks || [];
+  for (const s of socialLinks) {
+    if (s.url) urlsToCheck.push({ source: `Social: ${s.platform}`, url: s.url });
+  }
+
+  const report: Array<{ source: string; url: string; status: string; ok: boolean }> = [];
+  for (const item of urlsToCheck.slice(0, 20)) {
+    const validSyntax = validateHttpUrl(item.url);
+    if (!validSyntax.valid) {
+      report.push({ source: item.source, url: item.url, status: 'Invalid URL', ok: false });
+      continue;
+    }
+    try {
+      const resp = await fetch(item.url, { method: 'HEAD', signal: AbortSignal.timeout(3500) });
+      report.push({
+        source: item.source,
+        url: item.url,
+        status: resp.ok || resp.status === 405 || resp.status === 403 ? `Reachable (${resp.status})` : `Broken (${resp.status})`,
+        ok: resp.ok || resp.status === 405 || resp.status === 403
+      });
+    } catch {
+      report.push({ source: item.source, url: item.url, status: 'Unreachable / Timeout', ok: false });
+    }
+  }
+
+  // Also check internal page slugs referenced by redirects
+  const redirects: Array<{ from: string; to: string }> = settings.seo?.redirects || [];
+  const validSlugs = new Set(pages.map((pg) => `/${pg.slug}`));
+  for (const r of redirects) {
+    if (r.to.startsWith('/') && r.to !== '/' && !validSlugs.has(r.to) && !r.to.startsWith('/page/')) {
+      report.push({ source: `Redirect ${r.from}`, url: r.to, status: 'Target slug not found in Pages', ok: false });
+    }
+  }
+
+  res.json({ scannedAt: new Date().toISOString(), totalChecked: report.length, brokenCount: report.filter((r) => !r.ok).length, report });
+});
+
 adminRouter.get('/backups', requireOwner, (_req, res) => {
   res.json({ backups: listDocs('backups') });
 });

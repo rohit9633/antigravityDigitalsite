@@ -9,6 +9,15 @@ export interface AuthAdmin {
   permissions: string[];
   twoFactorEnabled: boolean;
   avatarUrl: string;
+  mobile?: string;
+  recoveryEmail?: string;
+  preferredLanguage?: string;
+  notificationPrefs?: {
+    orderAlerts: boolean;
+    failedPaymentAlerts: boolean;
+    weeklySummary: boolean;
+    lowDownloadAlerts: boolean;
+  };
 }
 
 interface AuthContextValue {
