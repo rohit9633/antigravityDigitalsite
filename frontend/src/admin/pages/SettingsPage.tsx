@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   Bell,
   CheckCircle2,
@@ -10,21 +12,28 @@ import {
   KeyRound,
   Link2,
   Lock,
+  Monitor,
   MonitorSmartphone,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
   Share2,
   Shield,
+  Smartphone,
   Trash2,
   Upload,
   User,
   UserPlus,
-  Volume2
+  Volume2,
+  Wrench,
+  X,
+  Zap
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, emitAdminChangePopup } from '../../lib/api';
+import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
 
 interface CustomSocialLink {
@@ -41,10 +50,59 @@ interface RedirectRule {
   type: '301' | '302';
 }
 
+type SettingsTab =
+  | 'general'
+  | 'social'
+  | 'seo'
+  | 'notifications'
+  | 'security'
+  | 'health'
+  | 'profile'
+  | 'thankyou'
+  | 'backups';
+
 export function SettingsPage() {
   const { admin, refreshAuth } = useAuth();
-  const [tab, setTab] = useState<'general' | 'social' | 'seo' | 'notifications' | 'profile' | 'thankyou' | 'backups'>('general');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = (searchParams.get('tab') as SettingsTab) || 'general';
+  const [tab, setTabState] = useState<SettingsTab>(
+    ['general', 'social', 'seo', 'notifications', 'security', 'health', 'profile', 'thankyou', 'backups'].includes(
+      initialTab
+    )
+      ? initialTab
+      : 'general'
+  );
+  const setTab = (next: SettingsTab) => {
+    setTabState(next);
+    setSearchParams(next === 'general' ? {} : { tab: next }, { replace: true });
+  };
+  useEffect(() => {
+    const q = searchParams.get('tab') as SettingsTab | null;
+    if (
+      q &&
+      ['general', 'social', 'seo', 'notifications', 'security', 'health', 'profile', 'thankyou', 'backups'].includes(q)
+    ) {
+      setTabState(q);
+    }
+  }, [searchParams]);
+
   const [settings, setSettings] = useState<Record<string, any> | null>(null);
+  const [securityOverview, setSecurityOverview] = useState<Record<string, any> | null>(null);
+  const [generatedRecoveryCodes, setGeneratedRecoveryCodes] = useState<string[]>([]);
+  const [reverifyPwd, setReverifyPwd] = useState('');
+  const [disable2faPwd, setDisable2faPwd] = useState('');
+  const [secLogFilter, setSecLogFilter] = useState('');
+
+  // Website Health Monitor (30 components + 16 features)
+  const [healthReport, setHealthReport] = useState<Record<string, any> | null>(null);
+  const [scanningHealth, setScanningHealth] = useState(false);
+  const [healthCategoryFilter, setHealthCategoryFilter] = useState<string>('all');
+  const [healthSeverityFilter, setHealthSeverityFilter] = useState<'all' | 'working' | 'check' | 'error'>('all');
+  const [healthSearch, setHealthSearch] = useState<string>('');
+  const [expandedTroubleshoot, setExpandedTroubleshoot] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState<'mobile' | 'desktop' | null>(null);
+  const [autoHealthMinutes, setAutoHealthMinutes] = useState<number>(0);
+  const [healthErrorAlert, setHealthErrorAlert] = useState<boolean>(true);
   const [auditLogs, setAuditLogs] = useState<Array<any>>([]);
   const [sessions, setSessions] = useState<Array<any>>([]);
   const [lastLogin, setLastLogin] = useState<any>(null);
@@ -98,13 +156,34 @@ export function SettingsPage() {
   const [newRedirectType, setNewRedirectType] = useState<'301' | '302'>('301');
 
   const loadAll = async () => {
-    const [sRes, sessRes, bakRes, sysRes] = await Promise.all([
+    const [sRes, sessRes, bakRes, sysRes, secRes, healthRes] = await Promise.all([
       apiFetch<{ settings: Record<string, any>; auditLogs: Array<any> }>('/api/admin/settings'),
       apiFetch<{ sessions: Array<any>; currentSessionId: string; lastLogin: any }>('/api/auth/sessions'),
       apiFetch<{ backups: Array<any> }>('/api/admin/backups'),
-      apiFetch<Record<string, any>>('/api/admin/system/status')
+      apiFetch<Record<string, any>>('/api/admin/system/status'),
+      apiFetch<Record<string, any>>('/api/auth/security/overview').catch(() => null),
+      apiFetch<Record<string, any>>('/api/admin/health/status').catch(() => null)
     ]);
     const st = sRes.settings || {};
+    if (!st.security) {
+      st.security = {
+        sessionTimeoutMinutes: 10080,
+        autoSessionExpiry: true,
+        failedLoginMaxAttempts: 5,
+        failedLoginLockoutMinutes: 15,
+        rateLimitEnabled: true,
+        rateLimitMaxRequests: 15,
+        minPasswordLength: 8,
+        requireUppercase: false,
+        requireNumberOrSymbol: false,
+        strictUploadProtection: true,
+        maxUploadSizeMb: 50,
+        reauthWindowMinutes: 30,
+        alertOnNewLogin: true,
+        alertOnFailedAttempts: true,
+        alertOnSecretChange: true
+      };
+    }
     if (!st.notifications) {
       st.notifications = {
         newOrderAlert: true,
@@ -162,6 +241,14 @@ export function SettingsPage() {
     setLastLogin(sessRes.lastLogin || null);
     setBackups(bakRes.backups || []);
     setSystemStatus(sysRes);
+    if (secRes) setSecurityOverview(secRes);
+    if (healthRes) setHealthReport(healthRes);
+    if (typeof st.healthMonitor?.autoIntervalMinutes === 'number') {
+      setAutoHealthMinutes(st.healthMonitor.autoIntervalMinutes);
+    }
+    if (typeof st.healthMonitor?.errorNotification === 'boolean') {
+      setHealthErrorAlert(st.healthMonitor.errorNotification);
+    }
     apiFetch<{ staff: Array<any> }>('/api/auth/staff')
       .then((r) => setStaff(r.staff || []))
       .catch(() => {});
@@ -170,6 +257,31 @@ export function SettingsPage() {
   useEffect(() => {
     loadAll();
   }, []);
+
+  const runHealthScan = async (probeExternal = true, filterCat?: string) => {
+    setScanningHealth(true);
+    if (filterCat) setHealthCategoryFilter(filterCat);
+    try {
+      const res = await apiFetch<Record<string, any>>('/api/admin/health/scan', {
+        method: 'POST',
+        body: JSON.stringify({ probeExternal })
+      });
+      setHealthReport(res);
+      if (healthErrorAlert && res.summary?.errorCount > 0) {
+        emitAdminChangePopup(`Alert: ${res.summary.errorCount} Website Health Error(s) found!`);
+      }
+    } finally {
+      setScanningHealth(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoHealthMinutes || autoHealthMinutes <= 0) return;
+    const id = setInterval(() => {
+      runHealthScan(false).catch(() => {});
+    }, autoHealthMinutes * 60 * 1000);
+    return () => clearInterval(id);
+  }, [autoHealthMinutes, healthErrorAlert]);
 
   useEffect(() => {
     if (!admin) return;
@@ -285,6 +397,8 @@ export function SettingsPage() {
           { id: 'social', label: 'Custom Social Links' },
           { id: 'seo', label: 'SEO & Search (14)' },
           { id: 'notifications', label: 'Notifications (15)' },
+          { id: 'security', label: 'Security (20)' },
+          { id: 'health', label: 'Health Monitor (30)' },
           { id: 'profile', label: 'Admin Profile (12)' },
           { id: 'thankyou', label: 'Thank You Page' },
           { id: 'backups', label: 'Backups & System' }
@@ -305,58 +419,82 @@ export function SettingsPage() {
       {/* TAB 1: GENERAL + LOGO/FAVICON UPLOAD + CLEAR MAINTENANCE MODE */}
       {tab === 'general' && (
         <div className="space-y-5 text-xs">
-          {/* Prominent Maintenance Mode Status Card */}
+          {/* Prominent Maintenance Mode Status Card (17 + 18) */}
           <div
-            className={`fk-card p-5 flex flex-wrap items-center justify-between gap-4 border-2 ${
+            className={`fk-card p-5 space-y-4 border-2 ${
               settings.maintenanceMode ? 'border-amber-400 bg-amber-50/40' : 'border-[#E2E8F0]'
             }`}
           >
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                  settings.maintenanceMode ? 'bg-amber-100 text-amber-700' : 'bg-[#F3EDFF] text-[#6812F0]'
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                    settings.maintenanceMode ? 'bg-amber-100 text-amber-700' : 'bg-[#F3EDFF] text-[#6812F0]'
+                  }`}
+                >
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 text-base font-bold text-[#0F1028]">
+                    <span>17. Maintenance Mode</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                        settings.maintenanceMode
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {settings.maintenanceMode ? '🟢 ON (Store Paused)' : '⚪ OFF (Store Live)'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    When ON (or Website Status 16 is Offline), public visitors see your Maintenance Message below while you keep editing safely in Admin Panel.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(settings.maintenanceMode)}
+                onClick={async () => {
+                  const updated = { ...settings, maintenanceMode: !settings.maintenanceMode };
+                  setSettings(updated);
+                  await saveSettings(updated);
+                }}
+                className={`w-14 h-7 rounded-full transition relative cursor-pointer ${
+                  settings.maintenanceMode ? 'bg-amber-500' : 'bg-slate-300'
                 }`}
               >
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 text-base font-bold text-[#0F1028]">
-                  <span>Maintenance Mode</span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                      settings.maintenanceMode
-                        ? 'bg-amber-500 text-white'
-                        : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {settings.maintenanceMode ? '🟢 ON (Store Paused)' : '⚪ OFF (Store Live)'}
-                  </span>
-                </div>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  When ON, public visitors see a maintenance screen while you keep editing safely in Admin Panel.
-                </p>
-              </div>
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                    settings.maintenanceMode ? 'translate-x-8' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(settings.maintenanceMode)}
-              onClick={async () => {
-                const updated = { ...settings, maintenanceMode: !settings.maintenanceMode };
-                setSettings(updated);
-                await saveSettings(updated);
-              }}
-              className={`w-14 h-7 rounded-full transition relative cursor-pointer ${
-                settings.maintenanceMode ? 'bg-amber-500' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                  settings.maintenanceMode ? 'translate-x-8' : 'translate-x-1'
-                }`}
-              />
-            </button>
+            <div className="pt-3 border-t border-[#E2E8F0]">
+              <label className="block font-semibold text-[#0F1028] mb-1.5">
+                18. Maintenance Message (shown when Maintenance Mode 17 or Offline 16 is ON)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={settings.maintenanceMessage || ''}
+                  onChange={(e) => setSettings({ ...settings, maintenanceMessage: e.target.value })}
+                  placeholder="We are updating our digital catalog. Please check back shortly."
+                  className="flex-1 h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => saveSettings()}
+                  className="h-9 px-3.5 rounded-lg bg-[#6812F0] hover:bg-[#570FD0] text-white font-semibold shrink-0"
+                >
+                  Save Message
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -579,19 +717,6 @@ export function SettingsPage() {
                       className="accent-[#6812F0] w-4 h-4"
                     />
                   </label>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#64748B] mb-1">
-                    18. Maintenance Message (shown when Maintenance Mode 17 or Offline 16 is ON)
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.maintenanceMessage || ''}
-                    onChange={(e) => setSettings({ ...settings, maintenanceMessage: e.target.value })}
-                    placeholder="We are updating our digital catalog. Please check back shortly."
-                    className="w-full h-9 px-3 rounded-lg border border-[#E2E8F0] bg-white"
-                  />
                 </div>
               </div>
             </div>
@@ -1527,7 +1652,1101 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 6: BACKUPS & SYSTEM STATUS */}
+      {/* TAB 5: 20 SECURITY SETTINGS */}
+      {tab === 'security' && (
+        <div className="space-y-5 text-xs">
+          {/* Card 1: 01, 02, 03, 19, 20 — 2FA, Authenticator App, Email Verification, Re-Auth & Recovery Codes */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="fk-card p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[#6812F0]" />
+                  <h2 className="text-sm font-bold text-[#0F1028]">Authentication & Verification (01, 02, 03, 19, 20)</h2>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-purple-100 text-[#6812F0] font-bold">Protection</span>
+              </div>
+
+              {/* 01 & 02 Two-Factor Authentication + Authenticator App */}
+              <div className="p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-[#0F1028]">01. Two-Factor Authentication & 02. Authenticator App</div>
+                    <div className="text-[#64748B]">TOTP (Google Authenticator / Authy) for admin login</div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full font-bold ${
+                      securityOverview?.twoFactorEnabled ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {securityOverview?.twoFactorEnabled ? '🟢 Enabled' : '⚪ Disabled'}
+                  </span>
+                </div>
+
+                {!securityOverview?.twoFactorEnabled ? (
+                  !totpSetup ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await apiFetch<{ secret: string; otpAuthUrl: string }>('/api/auth/2fa/setup', {
+                          method: 'POST'
+                        });
+                        setTotpSetup(res);
+                      }}
+                      className="h-8 px-3 rounded-lg bg-[#6812F0] text-white font-semibold"
+                    >
+                      Setup Authenticator App (2FA)
+                    </button>
+                  ) : (
+                    <div className="space-y-2 bg-white p-2.5 rounded-lg border border-[#E2E8F0]">
+                      <div className="font-semibold">Secret Key: <code className="text-[#6812F0]">{totpSetup.secret}</code></div>
+                      <div className="text-[11px] text-[#64748B] break-all">URI: {totpSetup.otpAuthUrl}</div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Enter 6-digit TOTP"
+                          value={totpCode}
+                          onChange={(e) => setTotpCode(e.target.value)}
+                          className="flex-1 h-8 px-2.5 rounded border border-[#E2E8F0]"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch('/api/auth/2fa/enable', {
+                              method: 'POST',
+                              body: JSON.stringify({ code: totpCode })
+                            });
+                            setTotpSetup(null);
+                            setTotpCode('');
+                            loadAll();
+                          }}
+                          className="h-8 px-3 rounded bg-[#22C55E] text-white font-semibold"
+                        >
+                          Activate 2FA
+                        </button>
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      placeholder="Current password to disable 2FA"
+                      value={disable2faPwd}
+                      onChange={(e) => setDisable2faPwd(e.target.value)}
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch('/api/auth/2fa/disable', {
+                          method: 'POST',
+                          body: JSON.stringify({ password: disable2faPwd })
+                        });
+                        setDisable2faPwd('');
+                        loadAll();
+                      }}
+                      className="h-8 px-3 rounded-lg bg-red-50 text-red-600 font-semibold"
+                    >
+                      Disable 2FA
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 03. Email Verification */}
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-[#0F1028]">03. Email Verification</div>
+                  <div className="text-[#64748B]">{admin?.email}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-bold ${
+                      securityOverview?.emailVerified ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {securityOverview?.emailVerified ? '🟢 Verified' : '🟡 Unverified'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch('/api/auth/verify-email', { method: 'POST' });
+                      loadAll();
+                    }}
+                    className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
+                  >
+                    Verify Email
+                  </button>
+                </div>
+              </div>
+
+              {/* 20. Recovery Codes */}
+              <div className="p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-[#0F1028]">20. Recovery Codes (Backup 2FA)</div>
+                    <div className="text-[#64748B]">
+                      {securityOverview?.recoveryCodesCount ?? 0} unused one-time codes saved securely (SHA-256 hashed)
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await apiFetch<{ codes: string[] }>('/api/auth/2fa/recovery-codes/generate', {
+                        method: 'POST'
+                      });
+                      setGeneratedRecoveryCodes(res.codes || []);
+                      loadAll();
+                    }}
+                    className="h-8 px-3 rounded-lg bg-[#6812F0] text-white font-semibold"
+                  >
+                    Generate 8 Codes
+                  </button>
+                </div>
+                {generatedRecoveryCodes.length > 0 && (
+                  <div className="p-2.5 rounded-lg bg-white border border-purple-200 space-y-2">
+                    <div className="font-bold text-[#6812F0]">Save these one-time codes now:</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[11px]">
+                      {generatedRecoveryCodes.map((c) => (
+                        <div key={c} className="px-2 py-1 rounded bg-[#F8F9FC] border border-[#E2E8F0] text-center">
+                          {c}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 19. Sensitive Action Re-Authentication */}
+              <div className="p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#0F1028]">19. Sensitive Action Re-Authentication</span>
+                  <select
+                    value={settings.security?.reauthWindowMinutes ?? 30}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), reauthWindowMinutes: Number(e.target.value) }
+                      })
+                    }
+                    className="h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
+                  >
+                    <option value={5}>Every 5 min</option>
+                    <option value={15}>Every 15 min</option>
+                    <option value={30}>Every 30 min</option>
+                    <option value={60}>Every 60 min</option>
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    placeholder="Verify password now to unlock payment/2FA changes..."
+                    value={reverifyPwd}
+                    onChange={(e) => setReverifyPwd(e.target.value)}
+                    className="flex-1 h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch('/api/auth/reverify', {
+                        method: 'POST',
+                        body: JSON.stringify({ password: reverifyPwd })
+                      });
+                      setReverifyPwd('');
+                      loadAll();
+                    }}
+                    className="h-8 px-3 rounded-lg bg-[#0F1130] text-white font-semibold"
+                  >
+                    Re-Verify
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: 07, 08, 09, 10, 11, 14, 15, 17 — Session, Lockout, Rate Limit, Password, Upload, Alerts */}
+            <div className="fk-card p-5 space-y-3.5">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#6812F0]" />
+                <h2 className="text-sm font-bold text-[#0F1028]">
+                  Policies, Protection & Alerts (07, 08, 09, 10, 11, 14, 15, 17)
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#64748B] mb-1">07. Session Timeout</label>
+                  <select
+                    value={settings.security?.sessionTimeoutMinutes ?? 10080}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), sessionTimeoutMinutes: Number(e.target.value) }
+                      })
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
+                  >
+                    <option value={30}>30 Minutes</option>
+                    <option value={60}>1 Hour</option>
+                    <option value={360}>6 Hours</option>
+                    <option value={1440}>24 Hours</option>
+                    <option value={10080}>7 Days (Default)</option>
+                  </select>
+                </div>
+                <label className="flex items-center justify-between p-2.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] cursor-pointer mt-4 sm:mt-0">
+                  <span className="font-semibold">17. Automatic Session Expiry</span>
+                  <input
+                    type="checkbox"
+                    checked={settings.security?.autoSessionExpiry !== false}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), autoSessionExpiry: e.target.checked }
+                      })
+                    }
+                    className="accent-[#6812F0] w-4 h-4"
+                  />
+                </label>
+              </div>
+
+              {/* 08. Failed Login Protection */}
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0]">
+                <div>
+                  <label className="block font-semibold text-[#64748B] mb-1">08. Max Failed Logins</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={20}
+                    value={settings.security?.failedLoginMaxAttempts ?? 5}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), failedLoginMaxAttempts: Number(e.target.value) }
+                      })
+                    }
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#64748B] mb-1">Lockout Duration (min)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={settings.security?.failedLoginLockoutMinutes ?? 15}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), failedLoginLockoutMinutes: Number(e.target.value) }
+                      })
+                    }
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* 09. Rate Limiting */}
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={settings.security?.rateLimitEnabled !== false}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), rateLimitEnabled: e.target.checked }
+                      })
+                    }
+                    className="accent-[#6812F0] w-4 h-4"
+                  />
+                  09. Rate Limiting (Auth / Checkout)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#64748B]">Max req/15m:</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={200}
+                    value={settings.security?.rateLimitMaxRequests ?? 15}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), rateLimitMaxRequests: Number(e.target.value) }
+                      })
+                    }
+                    className="w-20 h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* 10. Password Policy */}
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">10. Password Policy</span>
+                  <div className="flex items-center gap-1.5">
+                    <span>Min chars:</span>
+                    <input
+                      type="number"
+                      min={6}
+                      max={32}
+                      value={settings.security?.minPasswordLength ?? 8}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          security: { ...(settings.security || {}), minPasswordLength: Number(e.target.value) }
+                        })
+                      }
+                      className="w-16 h-7 px-2 rounded border border-[#E2E8F0] bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.security?.requireUppercase)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          security: { ...(settings.security || {}), requireUppercase: e.target.checked }
+                        })
+                      }
+                      className="accent-[#6812F0]"
+                    />
+                    Require Uppercase (A-Z)
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.security?.requireNumberOrSymbol)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          security: { ...(settings.security || {}), requireNumberOrSymbol: e.target.checked }
+                        })
+                      }
+                      className="accent-[#6812F0]"
+                    />
+                    Require Number / Symbol
+                  </label>
+                </div>
+              </div>
+
+              {/* 11. Account Recovery */}
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold">11. Account Recovery</div>
+                  <div className="text-[#64748B]">Recovery Email: {recoveryEmail || 'Not configured yet (set in Admin Profile)'}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch('/api/auth/recovery-test', { method: 'POST' });
+                    loadAll();
+                  }}
+                  className="h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
+                >
+                  Verify Recovery Setup
+                </button>
+              </div>
+
+              {/* 14. File Upload Protection */}
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={settings.security?.strictUploadProtection !== false}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), strictUploadProtection: e.target.checked }
+                      })
+                    }
+                    className="accent-[#6812F0] w-4 h-4"
+                  />
+                  14. File Upload Protection (Block .php/.exe/.sh & XSS)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#64748B]">Max MB:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={250}
+                    value={settings.security?.maxUploadSizeMb ?? 50}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        security: { ...(settings.security || {}), maxUploadSizeMb: Number(e.target.value) }
+                      })
+                    }
+                    className="w-16 h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* 15. Security Alerts */}
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-1.5">
+                <div className="font-bold">15. Security Alerts</div>
+                <div className="flex flex-wrap gap-4">
+                  {[
+                    { k: 'alertOnNewLogin', l: 'New Admin Login' },
+                    { k: 'alertOnFailedAttempts', l: 'Failed Logins / Lockout' },
+                    { k: 'alertOnSecretChange', l: 'API Secret Changes' }
+                  ].map((al) => (
+                    <label key={al.k} className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.security?.[al.k] !== false}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            security: { ...(settings.security || {}), [al.k]: e.target.checked }
+                          })
+                        }
+                        className="accent-[#6812F0]"
+                      />
+                      {al.l}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: 12 & 13 — API Secret Protection & Payment Verification Status */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="fk-card p-5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F1028]">12. API Secret Protection</h3>
+                <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-bold">AES-256-GCM Encrypted</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0]">
+                  <div className="text-[#64748B]">Server Vault</div>
+                  <div className="font-bold text-[#0F1028]">{securityOverview?.apiSecretProtection?.storedSecretsCount ?? 0} Gateway Vault(s)</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0]">
+                  <div className="text-[#64748B]">Browser / Backup Leak</div>
+                  <div className="font-bold text-[#16A34A]">Blocked (Excluded)</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="fk-card p-5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F1028]">13. Payment Verification Status</h3>
+                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-[#6812F0] font-bold uppercase">
+                  {securityOverview?.paymentVerificationStatus?.activeMode || 'redirect'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0]">
+                  <div className="text-[#64748B]">Razorpay Status</div>
+                  <div className="font-bold text-[#0F1028]">{securityOverview?.paymentVerificationStatus?.razorpayStatus || 'Not Configured'}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0]">
+                  <div className="text-[#64748B]">Cashfree & Webhooks</div>
+                  <div className="font-bold text-[#0F1028]">{securityOverview?.paymentVerificationStatus?.cashfreeStatus || 'Not Configured'} (HMAC On)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: 04, 05, 06, 16, 18 — Login Activity, Login History, Active Sessions, Suspicious Logs, Security Audit Logs */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="fk-card p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F1028]">04. Login Activity & 06. Active Sessions</h3>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch('/api/auth/logout-all', { method: 'POST' });
+                    window.location.href = '/admin/login';
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-semibold"
+                >
+                  Revoke All Sessions
+                </button>
+              </div>
+              <div className="flex gap-3 text-[11px]">
+                <div className="flex-1 p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0]">
+                  Active Devices: <strong>{securityOverview?.activeSessionsCount ?? sessions.filter((s) => !s.revoked).length}</strong>
+                </div>
+                <div className="flex-1 p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0]">
+                  Last Re-Auth: <strong>{securityOverview?.sessionLastVerifiedAt ? new Date(securityOverview.sessionLastVerifiedAt).toLocaleTimeString('en-IN') : 'Active'}</strong>
+                </div>
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1.5">
+                {(securityOverview?.sessions || sessions).map((s: any) => (
+                  <div key={s.id} className="p-2.5 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{s.id === currentSessionId ? '🟢 Current Device — ' : ''}{s.user_agent || 'Browser'}</div>
+                      <div className="text-[10px] text-[#64748B]">IP: {s.ip_address || 'localhost'} • Expires: {new Date(s.expires_at).toLocaleString('en-IN')}</div>
+                    </div>
+                    {s.revoked ? (
+                      <span className="text-slate-400">Revoked</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch(`/api/auth/sessions/${s.id}`, { method: 'DELETE' });
+                          loadAll();
+                        }}
+                        className="text-red-600 font-semibold hover:underline shrink-0"
+                      >
+                        Logout
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="text-sm font-bold text-[#0F1028] pt-2">05. Login History</h3>
+              <div className="max-h-44 overflow-y-auto space-y-1.5">
+                {(securityOverview?.loginHistory || []).slice(0, 12).map((l: any) => (
+                  <div key={l.id} className="p-2 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0] flex justify-between gap-2">
+                    <div>
+                      <span className={l.action.includes('failed') ? 'text-red-600 font-bold' : 'text-[#0F1028] font-semibold'}>
+                        {l.action}
+                      </span>{' '}
+                      <span className="text-[#64748B]">({l.actor_email})</span>
+                    </div>
+                    <span className="text-[10px] text-[#64748B] shrink-0">{new Date(l.created_at).toLocaleString('en-IN')}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="fk-card p-5 space-y-3">
+              <h3 className="text-sm font-bold text-[#0F1028]">16. Suspicious Activity Logs</h3>
+              <div className="max-h-36 overflow-y-auto space-y-1.5">
+                {(securityOverview?.suspiciousLogs || []).length === 0 ? (
+                  <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 font-semibold">
+                    🟢 Zero suspicious activity detected.
+                  </div>
+                ) : (
+                  (securityOverview?.suspiciousLogs || []).map((s: any) => (
+                    <div key={s.id} className="p-2 rounded-lg bg-red-50 border border-red-200 flex justify-between gap-2">
+                      <div>
+                        <strong className="text-red-700">{s.action}</strong> • {s.actor_email}
+                      </div>
+                      <span className="text-[10px] text-red-600">{new Date(s.created_at).toLocaleString('en-IN')}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <h3 className="text-sm font-bold text-[#0F1028]">18. Security Audit Logs</h3>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Filter logs..."
+                    value={secLogFilter}
+                    onChange={(e) => setSecLogFilter(e.target.value)}
+                    className="h-7 px-2 rounded border border-[#E2E8F0] w-32"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportToCsv(
+                        'framekit-security-audit.csv',
+                        (securityOverview?.auditLogs || []).map((a: any) => ({
+                          Action: a.action,
+                          Actor: a.actor_email,
+                          Resource: a.resource,
+                          IP: a.ip,
+                          Time: a.created_at
+                        }))
+                      )
+                    }
+                    className="h-7 px-2.5 rounded border border-[#E2E8F0] bg-white font-semibold"
+                  >
+                    CSV
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-56 overflow-y-auto space-y-1.5">
+                {(securityOverview?.auditLogs || [])
+                  .filter(
+                    (a: any) =>
+                      !secLogFilter ||
+                      `${a.action} ${a.actor_email} ${a.resource}`.toLowerCase().includes(secLogFilter.toLowerCase())
+                  )
+                  .map((a: any) => (
+                    <div key={a.id} className="p-2 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0] flex justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#0F1028] truncate">{a.action}</div>
+                        <div className="text-[10px] text-[#64748B] truncate">{a.actor_email} • {a.resource}</div>
+                      </div>
+                      <span className="text-[10px] text-[#64748B] shrink-0">{new Date(a.created_at).toLocaleString('en-IN')}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: 18. WEBSITE HEALTH CHECK MONITOR (30 COMPONENTS + 16 FEATURES + HTTP GUIDE) */}
+      {tab === 'health' && (
+        <div className="space-y-5 text-xs">
+          {/* Top Health Banner & Actions */}
+          <div className="fk-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-green-100 text-green-700 flex items-center justify-center shrink-0">
+                  <Activity className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 text-base font-bold text-[#0F1028]">
+                    <span>🟢 Website Health Check Monitor</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                        healthReport?.overallStatus === 'critical'
+                          ? 'bg-red-100 text-red-700'
+                          : healthReport?.overallStatus === 'attention'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-green-100 text-green-700'
+                      }`}
+                    >
+                      {healthReport?.overallStatus === 'critical'
+                        ? '🔴 Issues Found'
+                        : healthReport?.overallStatus === 'attention'
+                          ? '🟡 Attention Needed'
+                          : '🟢 All Healthy'}
+                    </span>
+                  </div>
+                  <p className="text-[#64748B]">
+                    30 Website Components + Live Product, Button, Payment, Broken Link/Image, Speed & Auto Health Check.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={scanningHealth}
+                  onClick={() => runHealthScan(true, 'all')}
+                  className="h-9 px-3.5 rounded-xl bg-[#6812F0] hover:bg-[#570FD0] text-white font-semibold flex items-center gap-1.5"
+                >
+                  <Search className="w-3.5 h-3.5" /> {scanningHealth ? 'Scanning...' : '🔍 Scan All Website'}
+                </button>
+                <button
+                  type="button"
+                  disabled={scanningHealth}
+                  onClick={() => runHealthScan(true)}
+                  className="h-9 px-3 rounded-xl border border-[#E2E8F0] bg-white font-semibold flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${scanningHealth ? 'animate-spin' : ''}`} /> 🔁 Recheck
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportToCsv(
+                      'framekit-health-report.csv',
+                      (healthReport?.components || []).map((c: any) => ({
+                        No: c.no,
+                        Component: c.component,
+                        Status: c.statusText,
+                        Result: c.resultLabel,
+                        LatencyMs: c.latencyMs,
+                        Detail: c.detail
+                      }))
+                    )
+                  }
+                  className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] bg-white font-semibold flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportToExcel(
+                      'framekit-health-report.xls',
+                      (healthReport?.components || []).map((c: any) => ({
+                        No: c.no,
+                        Component: c.component,
+                        Status: c.statusText,
+                        Result: c.resultLabel,
+                        LatencyMs: c.latencyMs,
+                        Detail: c.detail
+                      }))
+                    )
+                  }
+                  className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] bg-white font-semibold"
+                >
+                  Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportToPrintPdf(
+                      'Framekit Website Health Report',
+                      (healthReport?.components || []).map((c: any) => ({
+                        No: c.no,
+                        Component: c.component,
+                        Status: c.statusText,
+                        Result: c.resultLabel,
+                        SpeedMs: c.latencyMs
+                      }))
+                    )
+                  }
+                  className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] bg-white font-semibold"
+                >
+                  PDF
+                </button>
+              </div>
+            </div>
+
+            {/* 4 Live Summary KPIs */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-green-50 border border-green-200">
+                <div className="text-green-700 font-semibold">🟢 Working Components</div>
+                <div className="text-xl font-bold text-green-800">{healthReport?.summary?.workingCount ?? 0} / 30</div>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <div className="text-amber-700 font-semibold">🟡 Verification / Check</div>
+                <div className="text-xl font-bold text-amber-800">{healthReport?.summary?.checkCount ?? 0}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200">
+                <div className="text-red-700 font-semibold">🔴 Critical Errors</div>
+                <div className="text-xl font-bold text-red-800">{healthReport?.summary?.errorCount ?? 0}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0]">
+                <div className="text-[#64748B] font-semibold flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-[#6812F0]" /> Page / DB Speed</div>
+                <div className="text-xl font-bold text-[#0F1028]">
+                  {healthReport?.summary?.totalSpeedMs ?? 0} ms <span className="text-[11px] text-[#64748B]">(DB {healthReport?.summary?.dbLatencyMs ?? 1}ms)</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Advanced Monitoring Features Toolbar (All 16 Tools) */}
+            <div className="p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#0F1028]">Advanced Monitoring Checkers (16 Tools)</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span>🔄 Auto Health Check:</span>
+                    <select
+                      value={autoHealthMinutes}
+                      onChange={async (e) => {
+                        const mins = Number(e.target.value);
+                        setAutoHealthMinutes(mins);
+                        const next = {
+                          ...settings,
+                          healthMonitor: { ...(settings.healthMonitor || {}), autoIntervalMinutes: mins, errorNotification: healthErrorAlert }
+                        };
+                        setSettings(next);
+                        await saveSettings(next);
+                      }}
+                      className="h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
+                    >
+                      <option value={0}>Off</option>
+                      <option value={5}>Every 5 min</option>
+                      <option value={15}>Every 15 min</option>
+                      <option value={30}>Every 30 min</option>
+                      <option value={60}>Every 60 min</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={healthErrorAlert}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        setHealthErrorAlert(checked);
+                        const next = {
+                          ...settings,
+                          healthMonitor: { ...(settings.healthMonitor || {}), autoIntervalMinutes: autoHealthMinutes, errorNotification: checked }
+                        };
+                        setSettings(next);
+                        await saveSettings(next);
+                      }}
+                      className="accent-[#6812F0]"
+                    />
+                    🔔 Error Notification
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { label: 'All 30', cat: 'all' },
+                  { label: '🛒 Product Checker', cat: 'pages' },
+                  { label: '🔘 Button & 💳 Payment Checker', cat: 'payments' },
+                  { label: '🔗 Broken Link & 🖼️ Image Checker', cat: 'media' },
+                  { label: '🗄️ Database & Speed Checker', cat: 'infra' },
+                  { label: '📜 Delivery & Policies', cat: 'delivery' }
+                ].map((btn) => (
+                  <button
+                    key={btn.cat}
+                    type="button"
+                    onClick={() => setHealthCategoryFilter(btn.cat)}
+                    className={`h-8 px-3 rounded-lg border font-semibold transition ${
+                      healthCategoryFilter === btn.cat
+                        ? 'bg-[#6812F0] text-white border-[#6812F0]'
+                        : 'bg-white text-[#0F1028] border-[#E2E8F0] hover:bg-purple-50'
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('mobile')}
+                  className="h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white font-semibold flex items-center gap-1 hover:bg-purple-50"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-[#6812F0]" /> 📱 Mobile Preview Test
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('desktop')}
+                  className="h-8 px-3 rounded-lg border border-[#E2E8F0] bg-white font-semibold flex items-center gap-1 hover:bg-purple-50"
+                >
+                  <Monitor className="w-3.5 h-3.5 text-[#6812F0]" /> 💻 Desktop Preview Test
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 30 Website Component Table + Filter Bar */}
+          {(() => {
+            const allComponents = (healthReport?.components || []) as Array<any>;
+            const q = healthSearch.trim().toLowerCase();
+            const filteredComponents = allComponents.filter((c) => {
+              const catOk = healthCategoryFilter === 'all' || c.category === healthCategoryFilter;
+              const sevOk = healthSeverityFilter === 'all' || c.severity === healthSeverityFilter;
+              const searchOk =
+                !q ||
+                `${c.no} ${c.component} ${c.statusText} ${c.resultLabel} ${c.detail} ${c.category}`
+                  .toLowerCase()
+                  .includes(q);
+              return catOk && sevOk && searchOk;
+            });
+            const hasActiveFilter =
+              healthCategoryFilter !== 'all' || healthSeverityFilter !== 'all' || q.length > 0;
+
+            return (
+              <div className="fk-card p-5 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-[#0F1028]">30 Website Components Health Status</h2>
+                    <span className="px-2 py-0.5 rounded-md bg-[#F8F9FC] border border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
+                      Showing {filteredComponents.length} / {allComponents.length || 30}
+                    </span>
+                  </div>
+                  <span className="text-[#64748B]">
+                    Last scanned: {healthReport?.scannedAt ? new Date(healthReport.scannedAt).toLocaleString('en-IN') : 'Just now'}
+                  </span>
+                </div>
+
+                {/* Filter Bar: Search + Result Status + Category + Reset */}
+                <div className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={healthSearch}
+                      onChange={(e) => setHealthSearch(e.target.value)}
+                      placeholder="Filter component, No. (01-30), status (200, 404)..."
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-[#E2E8F0] bg-white text-[#0F1028]"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-lg border border-[#E2E8F0]">
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'working', label: '🟢 Working' },
+                      { id: 'check', label: '🟡 Check' },
+                      { id: 'error', label: '🔴 Error' }
+                    ].map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setHealthSeverityFilter(s.id as 'all' | 'working' | 'check' | 'error')}
+                        className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                          healthSeverityFilter === s.id
+                            ? 'bg-[#6812F0] text-white'
+                            : 'text-[#64748B] hover:text-[#0F1028]'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={healthCategoryFilter}
+                    onChange={(e) => setHealthCategoryFilter(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white font-semibold text-[#0F1028]"
+                  >
+                    <option value="all">All Categories</option>
+                    <option value="pages">Pages</option>
+                    <option value="payments">Payments & CTA</option>
+                    <option value="media">Media (Images/Videos)</option>
+                    <option value="delivery">Delivery & Email</option>
+                    <option value="infra">Database, API, CSS/JS & Mobile</option>
+                    <option value="policies">Policies & Contact</option>
+                  </select>
+
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHealthSearch('');
+                        setHealthSeverityFilter('all');
+                        setHealthCategoryFilter('all');
+                      }}
+                      className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white text-red-600 font-semibold hover:bg-red-50"
+                    >
+                      Clear Filters
+                    </button>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                        <th className="py-2 pr-3">No.</th>
+                        <th className="py-2 pr-3">Website Component</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 pr-3">Result</th>
+                        <th className="py-2 pr-3">Details</th>
+                        <th className="py-2 text-right">🛠️ Troubleshooting</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {filteredComponents.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-6 text-center text-[#64748B]">
+                            No website components match the selected filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredComponents.map((c: any) => (
+                          <React.Fragment key={c.no}>
+                            <tr className="hover:bg-[#F8F9FC]">
+                              <td className="py-2.5 pr-3 font-mono font-bold text-[#64748B]">{c.no}</td>
+                              <td className="py-2.5 pr-3 font-bold text-[#0F1028]">{c.component}</td>
+                              <td className="py-2.5 pr-3">
+                                <span className="px-2 py-0.5 rounded bg-[#F8F9FC] border border-[#E2E8F0] font-semibold">
+                                  {c.statusText}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-3 font-bold">{c.resultLabel}</td>
+                              <td className="py-2.5 pr-3 text-[#64748B] max-w-xs truncate">{c.detail}</td>
+                              <td className="py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedTroubleshoot(expandedTroubleshoot === c.no ? null : c.no)}
+                                  className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white font-semibold inline-flex items-center gap-1"
+                                >
+                                  <Wrench className="w-3 h-3 text-[#6812F0]" /> Fix Guide
+                                </button>
+                              </td>
+                            </tr>
+                            {expandedTroubleshoot === c.no && (
+                              <tr className="bg-amber-50/60">
+                                <td colSpan={6} className="p-3 text-[#0F1028]">
+                                  <strong>🛠️ Troubleshooting ({c.component}):</strong> {c.troubleshooting}{' '}
+                                  <span className="text-[#64748B]">({c.detail})</span>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* HTTP Status Code Guide (12 Codes) + 📜 Error History */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="fk-card p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[#0F1028]">HTTP Status Code की जानकारी (Reference Guide)</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {[
+                  { code: '🟢 200 OK', desc: 'Page Successfully Open' },
+                  { code: '🟢 201 Created', desc: 'Resource Successfully Created' },
+                  { code: '🔵 301', desc: 'Permanent Redirect' },
+                  { code: '🔵 302', desc: 'Temporary Redirect' },
+                  { code: '🟡 400', desc: 'Bad Request' },
+                  { code: '🟡 401', desc: 'Authentication Required' },
+                  { code: '🟡 403', desc: 'Access Forbidden' },
+                  { code: '🔴 404', desc: 'Page Not Found' },
+                  { code: '🔴 500', desc: 'Internal Server Error' },
+                  { code: '🔴 502', desc: 'Bad Gateway' },
+                  { code: '🔴 503', desc: 'Service Unavailable / Maintenance' },
+                  { code: '🔴 504', desc: 'Gateway Timeout' }
+                ].map((item) => (
+                  <div key={item.code} className="p-2 rounded-lg bg-[#F8F9FC] border border-[#E2E8F0] flex justify-between gap-2">
+                    <strong className="text-[#0F1028]">{item.code}</strong>
+                    <span className="text-[#64748B] text-right">{item.desc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="fk-card p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[#0F1028]">📜 Error & Scan History</h2>
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {(healthReport?.history || []).map((h: any) => (
+                  <div key={h.id} className="p-3 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#0F1028]">
+                        {h.workingCount}/30 Working • {h.checkCount} Check • {h.errorCount} Error
+                      </span>
+                      <span className="text-[11px] text-[#64748B]">
+                        {new Date(h.scannedAt).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    {h.issues?.length > 0 && (
+                      <div className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded border border-amber-200">
+                        {h.issues.map((iss: any) => `${iss.no}. ${iss.component} (${iss.statusText})`).join(' • ')}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile / Desktop Preview Modal */}
+          {previewMode && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+                <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between">
+                  <div className="font-bold text-sm text-[#0F1028]">
+                    {previewMode === 'mobile' ? '📱 Mobile Preview Test (390px)' : '💻 Desktop Preview Test (Full Width)'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode(null)}
+                    className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex-1 bg-[#F8F9FC] p-4 flex justify-center overflow-auto">
+                  <iframe
+                    src="/?preview=1"
+                    title="Website Health Preview"
+                    className={`bg-white border border-[#E2E8F0] rounded-xl shadow ${
+                      previewMode === 'mobile' ? 'w-[390px] h-[700px]' : 'w-full h-[700px]'
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 7: BACKUPS & SYSTEM STATUS */}
       {tab === 'backups' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
           <div className="fk-card p-5 space-y-3">

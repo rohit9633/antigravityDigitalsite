@@ -621,6 +621,35 @@ export function DashboardPage() {
               ))}
             </div>
           </div>
+
+          {/* Quick Monitor & Security Strip */}
+          <div className="fk-card p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] shrink-0" />
+              <div>
+                <div className="text-sm font-bold text-[#0F1028]">🟢 Website Health Check Monitor & Security</div>
+                <div className="text-xs text-[#64748B]">
+                  Scan all 30 website components, HTTP status codes, speed & 20 security controls.
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/admin/settings?tab=health')}
+                className="h-9 px-3.5 rounded-xl bg-[#6722DD] hover:bg-[#5A1BC8] text-white text-xs font-semibold"
+              >
+                Open Health Monitor (30)
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/admin/settings?tab=security')}
+                className="h-9 px-3.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC] text-[#0F1028] text-xs font-semibold"
+              >
+                Security Settings (20)
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* RIGHT PANEL — Edit Buy Now button */}

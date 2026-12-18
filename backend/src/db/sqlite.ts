@@ -155,7 +155,8 @@ for (const sql of [
   "ALTER TABLE admins ADD COLUMN mobile TEXT DEFAULT ''",
   "ALTER TABLE admins ADD COLUMN recovery_email TEXT DEFAULT ''",
   "ALTER TABLE admins ADD COLUMN preferred_language TEXT DEFAULT 'hi-en'",
-  `ALTER TABLE admins ADD COLUMN notification_prefs TEXT DEFAULT '{"orderAlerts":true,"failedPaymentAlerts":true,"weeklySummary":true,"lowDownloadAlerts":true}'`
+  `ALTER TABLE admins ADD COLUMN notification_prefs TEXT DEFAULT '{"orderAlerts":true,"failedPaymentAlerts":true,"weeklySummary":true,"lowDownloadAlerts":true}'`,
+  "ALTER TABLE admins ADD COLUMN recovery_codes_json TEXT DEFAULT '[]'"
 ]) {
   try {
     db.exec(sql);

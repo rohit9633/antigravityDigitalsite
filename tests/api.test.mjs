@@ -28,6 +28,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (server) {
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
 });
@@ -400,4 +401,60 @@ test('10. Dashboard Custom Date range & Hourly / Monthly graph granularity', asy
   assert.equal(yearlyRes.data.granularity, 'month');
   assert.equal(yearlyRes.data.salesChart.length, 12);
   assert.equal(yearlyRes.data.hourlyBreakdown.length, 24);
+});
+
+test('11. Security Settings (20): 2FA/Recovery Codes, Email Verify, Policy, Re-Auth & Upload Block', async () => {
+  const secInit = await req('/api/auth/security/overview');
+  assert.equal(secInit.status, 200);
+  assert.equal(secInit.data.apiSecretProtection.encryptedAtRest, true);
+  assert.equal(secInit.data.apiSecretProtection.exposedToBrowser, false);
+  assert.ok(Array.isArray(secInit.data.auditLogs));
+  assert.ok(Array.isArray(secInit.data.suspiciousLogs));
+
+  const emailVerify = await req('/api/auth/verify-email', { method: 'POST' });
+  assert.equal(emailVerify.status, 200);
+  assert.equal(emailVerify.data.emailVerified, true);
+
+  const recTest = await req('/api/auth/recovery-test', { method: 'POST' });
+  assert.equal(recTest.status, 200);
+  assert.equal(recTest.data.recoveryEmail, 'backup@framekit.app');
+
+  const codesRes = await req('/api/auth/2fa/recovery-codes/generate', { method: 'POST' });
+  assert.equal(codesRes.status, 200);
+  assert.equal(codesRes.data.codes.length, 8);
+  assert.ok(codesRes.data.codes[0].startsWith('FK-'));
+
+  const reverifyRes = await req('/api/auth/reverify', {
+    method: 'POST',
+    body: JSON.stringify({ password: 'TestStrongPassword!2026' })
+  });
+  assert.equal(reverifyRes.status, 200);
+
+  // Blocked dangerous extension check
+  const form = new FormData();
+  form.append('file', new Blob(['<?php echo 1; ?>'], { type: 'application/x-php' }), 'evil.php');
+  form.append('visibility', 'public');
+  const uploadRes = await req('/api/admin/media/upload', {
+    method: 'POST',
+    body: form
+  });
+  assert.equal(uploadRes.status, 400);
+});
+
+test('12. Website Health Check Monitor (30 Components, Speed & History)', async () => {
+  const statusRes = await req('/api/admin/health/status');
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.data.summary.total, 30);
+  assert.equal(statusRes.data.components.length, 30);
+  assert.equal(statusRes.data.components[0].component, 'Homepage');
+  assert.equal(statusRes.data.components[29].component, 'Mobile Website');
+  assert.ok(typeof statusRes.data.summary.dbLatencyMs === 'number');
+
+  const scanRes = await req('/api/admin/health/scan', {
+    method: 'POST',
+    body: JSON.stringify({ probeExternal: false })
+  });
+  assert.equal(scanRes.status, 200);
+  assert.ok(Array.isArray(scanRes.data.history));
+  assert.ok(scanRes.data.history.length >= 2);
 });

@@ -170,6 +170,25 @@ function buildAdminChangeLabel(
   if (url.includes('/api/admin/backups/') && url.endsWith('/restore')) {
     return { title: 'Website Restored from Backup', detail: '' };
   }
+  if (url.includes('/api/admin/health/scan')) {
+    const sum = resData.summary as Record<string, unknown> | undefined;
+    return {
+      title: 'Website Health Check Completed',
+      detail: `${Number(sum?.workingCount || 0)}/30 Working • ${Number(sum?.checkCount || 0)} Check • ${Number(sum?.errorCount || 0)} Error`
+    };
+  }
+  if (url.includes('/api/auth/verify-email')) {
+    return { title: 'Admin Email Verified', detail: '' };
+  }
+  if (url.includes('/api/auth/recovery-test')) {
+    return { title: 'Account Recovery Verified', detail: String(resData.recoveryEmail || '') };
+  }
+  if (url.includes('/api/auth/2fa/recovery-codes/generate')) {
+    return { title: '8 New Recovery Codes Generated', detail: 'Store them safely!' };
+  }
+  if (url.includes('/api/auth/reverify')) {
+    return { title: 'Password Re-Authentication Verified', detail: 'Sensitive actions unlocked' };
+  }
   if (url.includes('/api/auth/change-password')) {
     return { title: 'Admin Password Changed', detail: '' };
   }

@@ -1,7 +1,67 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { CONFIG } from '../config.js';
-import { db } from '../db/sqlite.js';
+import { db, getDoc, writeAuditLog } from '../db/sqlite.js';
+
+export interface SecurityPolicyConfig {
+  sessionTimeoutMinutes: number;
+  autoSessionExpiry: boolean;
+  failedLoginMaxAttempts: number;
+  failedLoginLockoutMinutes: number;
+  rateLimitEnabled: boolean;
+  rateLimitMaxRequests: number;
+  minPasswordLength: number;
+  requireUppercase: boolean;
+  requireNumberOrSymbol: boolean;
+  strictUploadProtection: boolean;
+  maxUploadSizeMb: number;
+  reauthWindowMinutes: number;
+  alertOnNewLogin: boolean;
+  alertOnFailedAttempts: boolean;
+  alertOnSecretChange: boolean;
+}
+
+export const DEFAULT_SECURITY_POLICY: SecurityPolicyConfig = {
+  sessionTimeoutMinutes: 10080,
+  autoSessionExpiry: true,
+  failedLoginMaxAttempts: 5,
+  failedLoginLockoutMinutes: 15,
+  rateLimitEnabled: true,
+  rateLimitMaxRequests: 15,
+  minPasswordLength: 8,
+  requireUppercase: false,
+  requireNumberOrSymbol: false,
+  strictUploadProtection: true,
+  maxUploadSizeMb: 50,
+  reauthWindowMinutes: 30,
+  alertOnNewLogin: true,
+  alertOnFailedAttempts: true,
+  alertOnSecretChange: true
+};
+
+export function getSecurityPolicy(): SecurityPolicyConfig {
+  const settings = getDoc<Record<string, any>>('websiteSettings', 'general') || {};
+  return { ...DEFAULT_SECURITY_POLICY, ...(settings.security || {}) };
+}
+
+export function hashRecoveryCode(code: string): string {
+  return crypto.createHash('sha256').update(code.trim().toUpperCase()).digest('hex');
+}
+
+export function validatePasswordAgainstPolicy(password: string): string | null {
+  const policy = getSecurityPolicy();
+  const minLen = Math.max(6, Number(policy.minPasswordLength || 8));
+  if (!password || password.length < minLen) {
+    return `Password must be at least ${minLen} characters long.`;
+  }
+  if (policy.requireUppercase && !/[A-Z]/.test(password)) {
+    return 'Password policy requires at least 1 uppercase letter.';
+  }
+  if (policy.requireNumberOrSymbol && !/[0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?]/.test(password)) {
+    return 'Password policy requires at least 1 number or special character.';
+  }
+  return null;
+}
 
 export interface AdminUser {
   id: string;
@@ -110,11 +170,13 @@ function hashToken(rawToken: string): string {
 }
 
 export function createSession(adminId: string, req: Request): { rawToken: string; sessionId: string; expiresAt: string } {
+  const policy = getSecurityPolicy();
   const rawToken = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashToken(rawToken);
   const sessionId = `sess_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
   const now = new Date();
-  const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const timeoutMins = policy.autoSessionExpiry === false ? 30 * 24 * 60 : Math.max(5, Number(policy.sessionTimeoutMinutes || 10080));
+  const expires = new Date(now.getTime() + timeoutMins * 60 * 1000);
   const ip = req.ip || req.socket.remoteAddress || '';
   const ua = String(req.headers['user-agent'] || '').slice(0, 240);
 
@@ -188,7 +250,13 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
       }
     | undefined;
 
-  if (!row || row.revoked === 1 || row.active !== 1 || new Date(row.expires_at).getTime() < Date.now()) {
+  const policy = getSecurityPolicy();
+  if (
+    !row ||
+    row.revoked === 1 ||
+    row.active !== 1 ||
+    (policy.autoSessionExpiry !== false && new Date(row.expires_at).getTime() < Date.now())
+  ) {
     res.status(401).json({ error: 'Invalid or expired session' });
     return;
   }
@@ -248,8 +316,9 @@ export function requireRecentAuth(maxAgeMinutes = 30) {
       res.status(401).json({ error: 'Recent authentication required' });
       return;
     }
+    const configuredWindow = Math.max(1, Number(getSecurityPolicy().reauthWindowMinutes || maxAgeMinutes));
     const ageMs = Date.now() - new Date(req.sessionLastVerifiedAt).getTime();
-    if (ageMs > maxAgeMinutes * 60 * 1000) {
+    if (ageMs > configuredWindow * 60 * 1000) {
       res.status(428).json({
         error: 'Recent password re-verification required before changing sensitive credentials',
         code: 'RECENT_AUTH_REQUIRED'
@@ -265,11 +334,20 @@ const buckets = new Map<string, number[]>();
 
 export function rateLimit(keyPrefix: string, maxRequests: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction): void => {
+    const policy = getSecurityPolicy();
+    if (policy.rateLimitEnabled === false) {
+      next();
+      return;
+    }
+    const effectiveMax = keyPrefix.startsWith('auth_')
+      ? Math.max(3, Number(policy.rateLimitMaxRequests || maxRequests))
+      : maxRequests;
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${keyPrefix}:${ip}`;
     const now = Date.now();
     const list = (buckets.get(key) || []).filter((ts) => now - ts < windowMs);
-    if (list.length >= maxRequests) {
+    if (list.length >= effectiveMax) {
+      writeAuditLog('system', 'rate_limit_blocked', 'security', { keyPrefix, ip }, ip);
       res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
       return;
     }

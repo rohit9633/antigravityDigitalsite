@@ -12,7 +12,7 @@ import type {
 } from '../../../shared/types.js';
 import { BACKUPS_DIR, PRIVATE_PRODUCTS_DIR, PUBLIC_MEDIA_DIR } from '../config.js';
 import { db, deleteDoc, getDoc, listDocs, setDoc, writeAuditLog } from '../db/sqlite.js';
-import { requireAuth, requireOwner, requirePermission, type AuthedRequest } from '../security/auth.js';
+import { getSecurityPolicy, requireAuth, requireOwner, requirePermission, type AuthedRequest } from '../security/auth.js';
 import { sanitizeFilename, validateHttpUrl } from '../security/sanitize.js';
 import {
   getDashboardAnalytics,
@@ -20,6 +20,7 @@ import {
   type DashboardRange
 } from '../services/analytics.js';
 import { fulfillOrderDelivery, sendDeliveryEmail } from '../services/delivery.js';
+import { runWebsiteHealthScan } from '../services/healthMonitor.js';
 import { getGatewayPublicConfig } from '../services/payments.js';
 
 export const adminRouter = Router();
@@ -657,6 +658,19 @@ adminRouter.post('/media/upload', requirePermission('media'), mediaUpload.single
     res.status(400).json({ error: 'No file uploaded' });
     return;
   }
+  const secPolicy = getSecurityPolicy();
+  const extCheck = path.extname(req.file.originalname || '').toLowerCase();
+  const blockedExts = ['.php', '.exe', '.bat', '.sh', '.vbs', '.ps1', '.cmd', '.msi'];
+  if (secPolicy.strictUploadProtection && blockedExts.includes(extCheck)) {
+    writeAuditLog(req.admin!.email, 'upload_blocked_security', 'media', { ext: extCheck, name: req.file.originalname }, req.ip || '');
+    res.status(400).json({ error: `Blocked dangerous file type (${extCheck}) by File Upload Protection.` });
+    return;
+  }
+  const maxBytes = Math.max(1, Number(secPolicy.maxUploadSizeMb || 50)) * 1024 * 1024;
+  if (req.file.size > maxBytes) {
+    res.status(400).json({ error: `File exceeds configured max upload limit (${secPolicy.maxUploadSizeMb} MB).` });
+    return;
+  }
   const visibility = req.body?.visibility === 'private' ? 'private' : 'public';
   const folder = String(req.body?.folder || (visibility === 'private' ? 'Paid Products' : 'General'));
   const safeName = `${Date.now()}_${sanitizeFilename(req.file.originalname)}`;
@@ -813,6 +827,39 @@ adminRouter.post('/seo/broken-links-scan', requirePermission('pages'), async (_r
   }
 
   res.json({ scannedAt: new Date().toISOString(), totalChecked: report.length, brokenCount: report.filter((r) => !r.ok).length, report });
+});
+
+// 18. Website Health Check Monitor (30 Components + Troubleshooting + History)
+adminRouter.get('/health/status', async (req: AuthedRequest, res, next) => {
+  try {
+    const result = await runWebsiteHealthScan({
+      probeExternal: false,
+      actorEmail: req.admin?.email,
+      protocol: req.protocol
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/health/scan', async (req: AuthedRequest, res, next) => {
+  try {
+    const probeExternal = Boolean(req.body?.probeExternal);
+    const result = await runWebsiteHealthScan({
+      probeExternal,
+      actorEmail: req.admin?.email,
+      protocol: req.protocol
+    });
+    writeAuditLog(req.admin!.email, 'website_health_scan', 'healthMonitor', {
+      working: result.summary.workingCount,
+      checks: result.summary.checkCount,
+      errors: result.summary.errorCount
+    }, req.ip || '');
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
 });
 
 adminRouter.get('/backups', requireOwner, (_req, res) => {

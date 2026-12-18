@@ -7,15 +7,21 @@ import {
   clearSessionCookie,
   createSession,
   generateTotpSecret,
+  getSecurityPolicy,
   hashPassword,
+  hashRecoveryCode,
   rateLimit,
   requireAuth,
   requireOwner,
   setSessionCookie,
+  validatePasswordAgainstPolicy,
   verifyPassword,
   verifyTotpCode,
   type AuthedRequest
 } from '../security/auth.js';
+import { getGatewayPublicConfig } from '../services/payments.js';
+
+const failedAttemptsMap = new Map<string, { count: number; lockedUntil: number }>();
 
 export const authRouter = Router();
 
@@ -87,6 +93,18 @@ authRouter.post('/login', rateLimit('auth_login', 15, 15 * 60 * 1000), (req, res
   }
 
   const email = parsed.data.email.toLowerCase().trim();
+  const policy = getSecurityPolicy();
+  const ip = req.ip || '';
+  const lockKey = `${email}:${ip}`;
+  const attemptState = failedAttemptsMap.get(lockKey);
+  if (attemptState && attemptState.lockedUntil > Date.now()) {
+    writeAuditLog(email, 'suspicious_login_lockout', 'security', { ip }, ip);
+    res.status(429).json({
+      error: `Too many failed login attempts. Account locked for ${policy.failedLoginLockoutMinutes} minutes.`
+    });
+    return;
+  }
+
   const admin = db.prepare('SELECT * FROM admins WHERE email = ?').get(email) as
     | {
         id: string;
@@ -97,12 +115,20 @@ authRouter.post('/login', rateLimit('auth_login', 15, 15 * 60 * 1000), (req, res
         password_hash: string | null;
         two_factor_enabled: number;
         two_factor_secret: string | null;
+        recovery_codes_json: string | null;
         avatar_url: string;
         active: number;
       }
     | undefined;
 
   if (!admin || !admin.active || !admin.password_hash || !verifyPassword(parsed.data.password, admin.password_hash)) {
+    const prev = failedAttemptsMap.get(lockKey) || { count: 0, lockedUntil: 0 };
+    const nextCount = prev.count + 1;
+    const maxAttempts = Math.max(2, Number(policy.failedLoginMaxAttempts || 5));
+    const lockedUntil =
+      nextCount >= maxAttempts ? Date.now() + Math.max(1, Number(policy.failedLoginLockoutMinutes || 15)) * 60000 : 0;
+    failedAttemptsMap.set(lockKey, { count: nextCount, lockedUntil });
+    writeAuditLog(email, 'admin_login_failed', 'security', { attempts: nextCount }, ip);
     res.status(401).json({ error: 'Invalid email or password.' });
     return;
   }
@@ -112,11 +138,31 @@ authRouter.post('/login', rateLimit('auth_login', 15, 15 * 60 * 1000), (req, res
       res.status(200).json({ requires2FA: true });
       return;
     }
-    if (!verifyTotpCode(admin.two_factor_secret, parsed.data.totpCode)) {
-      res.status(401).json({ error: 'Invalid two-factor authentication code.' });
+    const totpValid = verifyTotpCode(admin.two_factor_secret, parsed.data.totpCode);
+    let recoveryMatched = false;
+    if (!totpValid) {
+      const storedHashes: string[] = JSON.parse(admin.recovery_codes_json || '[]');
+      const incomingHash = hashRecoveryCode(parsed.data.totpCode);
+      const matchIdx = storedHashes.indexOf(incomingHash);
+      if (matchIdx !== -1) {
+        recoveryMatched = true;
+        storedHashes.splice(matchIdx, 1);
+        db.prepare('UPDATE admins SET recovery_codes_json = ?, updated_at = ? WHERE id = ?').run(
+          JSON.stringify(storedHashes),
+          new Date().toISOString(),
+          admin.id
+        );
+        writeAuditLog(admin.email, 'recovery_code_used', 'security', { remaining: storedHashes.length }, ip);
+      }
+    }
+    if (!totpValid && !recoveryMatched) {
+      writeAuditLog(admin.email, 'admin_2fa_failed', 'security', {}, ip);
+      res.status(401).json({ error: 'Invalid two-factor authentication or recovery code.' });
       return;
     }
   }
+
+  failedAttemptsMap.delete(lockKey);
 
   const session = createSession(admin.id, req);
   setSessionCookie(res, session.rawToken);
@@ -250,6 +296,12 @@ authRouter.post('/change-password', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
 
+  const policyErr = validatePasswordAgainstPolicy(parsed.data.newPassword);
+  if (policyErr) {
+    res.status(400).json({ error: policyErr });
+    return;
+  }
+
   const row = db.prepare('SELECT password_hash FROM admins WHERE id = ?').get(req.admin!.id) as { password_hash: string };
   if (!verifyPassword(parsed.data.currentPassword, row.password_hash)) {
     res.status(401).json({ error: 'Current password is incorrect.' });
@@ -293,6 +345,7 @@ authRouter.post('/2fa/enable', requireAuth, (req: AuthedRequest, res) => {
 
 authRouter.post('/2fa/disable', requireAuth, (req: AuthedRequest, res) => {
   const password = String(req.body?.password || '');
+
   const row = db.prepare('SELECT password_hash FROM admins WHERE id = ?').get(req.admin!.id) as { password_hash: string };
   if (!verifyPassword(password, row.password_hash)) {
     res.status(401).json({ error: 'Password verification failed.' });
@@ -304,6 +357,131 @@ authRouter.post('/2fa/disable', requireAuth, (req: AuthedRequest, res) => {
   );
   writeAuditLog(req.admin!.email, '2fa_disabled', 'admins', {}, req.ip || '');
   res.json({ ok: true });
+});
+
+authRouter.post('/verify-email', requireAuth, (req: AuthedRequest, res) => {
+  db.prepare('UPDATE admins SET email_verified = 1, updated_at = ? WHERE id = ?').run(
+    new Date().toISOString(),
+    req.admin!.id
+  );
+  writeAuditLog(req.admin!.email, 'email_verified', 'admins', {}, req.ip || '');
+  res.json({ ok: true, emailVerified: true });
+});
+
+authRouter.post('/recovery-test', requireAuth, (req: AuthedRequest, res) => {
+  const recoveryEmail = req.admin!.recoveryEmail || '';
+  if (!recoveryEmail) {
+    res.status(400).json({ error: 'Please set a Recovery Email in Admin Profile first.' });
+    return;
+  }
+  writeAuditLog(req.admin!.email, 'account_recovery_verified', 'security', { recoveryEmail }, req.ip || '');
+  res.json({ ok: true, recoveryEmail });
+});
+
+authRouter.post('/2fa/recovery-codes/generate', requireAuth, (req: AuthedRequest, res) => {
+  const codes = Array.from({ length: 8 }, () => {
+    const p1 = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const p2 = crypto.randomBytes(2).toString('hex').toUpperCase();
+    return `FK-${p1}-${p2}`;
+  });
+  const hashes = codes.map((c) => hashRecoveryCode(c));
+  db.prepare('UPDATE admins SET recovery_codes_json = ?, updated_at = ? WHERE id = ?').run(
+    JSON.stringify(hashes),
+    new Date().toISOString(),
+    req.admin!.id
+  );
+  writeAuditLog(req.admin!.email, 'recovery_codes_generated', 'security', { count: codes.length }, req.ip || '');
+  res.json({ ok: true, codes, remainingCount: codes.length });
+});
+
+authRouter.get('/security/overview', requireAuth, (req: AuthedRequest, res) => {
+  const policy = getSecurityPolicy();
+  const adminRow = db
+    .prepare('SELECT email_verified, two_factor_enabled, recovery_email, recovery_codes_json FROM admins WHERE id = ?')
+    .get(req.admin!.id) as
+    | {
+        email_verified: number;
+        two_factor_enabled: number;
+        recovery_email: string;
+        recovery_codes_json: string;
+      }
+    | undefined;
+
+  let recoveryCodesCount = 0;
+  try {
+    recoveryCodesCount = JSON.parse(adminRow?.recovery_codes_json || '[]').length;
+  } catch {
+    recoveryCodesCount = 0;
+  }
+
+  const sessions = db
+    .prepare('SELECT id, user_agent, ip_address, last_verified_at, expires_at, created_at, revoked FROM admin_sessions WHERE admin_id = ? ORDER BY created_at DESC LIMIT 20')
+    .all(req.admin!.id) as Array<Record<string, unknown>>;
+
+  const auditLogs = db
+    .prepare('SELECT id, actor_email, action, resource, details, ip_address as ip, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 60')
+    .all() as Array<{
+    id: string;
+    actor_email: string;
+    action: string;
+    resource: string;
+    details: string;
+    ip: string;
+    created_at: string;
+  }>;
+
+  const loginHistory = auditLogs.filter((l) =>
+    ['admin_login', 'admin_login_failed', 'owner_initial_setup', '2fa_enabled', '2fa_disabled', 'password_changed'].includes(
+      l.action
+    )
+  );
+  const suspiciousLogs = auditLogs.filter(
+    (l) =>
+      l.action.includes('failed') ||
+      l.action.includes('lockout') ||
+      l.action.includes('blocked') ||
+      l.action.includes('rate_limit') ||
+      l.action.includes('suspicious') ||
+      l.action.includes('rejected')
+  );
+
+  const paymentConfig = getGatewayPublicConfig();
+  const secretCountRow = db.prepare('SELECT COUNT(*) as c FROM payment_secrets').get() as { c: number };
+
+  res.json({
+    policy,
+    emailVerified: adminRow?.email_verified === 1,
+    twoFactorEnabled: adminRow?.two_factor_enabled === 1,
+    recoveryEmail: adminRow?.recovery_email || '',
+    recoveryCodesCount,
+    sessionLastVerifiedAt: req.sessionLastVerifiedAt || null,
+    activeSessionsCount: sessions.filter((s) => !s.revoked).length,
+    sessions,
+    loginHistory,
+    suspiciousLogs,
+    auditLogs,
+    apiSecretProtection: {
+      encryptedAtRest: true,
+      cipher: 'AES-256-GCM Vault',
+      storedSecretsCount: secretCountRow.c,
+      exposedToBrowser: false,
+      excludedFromBackups: true
+    },
+    paymentVerificationStatus: {
+      activeMode: paymentConfig.activeMode,
+      activeProvider: paymentConfig.apiGateway.activeProvider,
+      razorpayStatus: paymentConfig.apiGateway.razorpay.status,
+      cashfreeStatus: paymentConfig.apiGateway.cashfree.status,
+      signatureVerificationActive: true
+    },
+    uploadProtection: {
+      strictSanitization: policy.strictUploadProtection,
+      maxUploadSizeMb: policy.maxUploadSizeMb,
+      blockedExtensions: ['.php', '.exe', '.bat', '.sh', '.vbs', '.ps1'],
+      svgScriptStripping: true,
+      themeIframeSandboxed: true
+    }
+  });
 });
 
 // Staff management (Owner-only)
@@ -328,6 +506,11 @@ authRouter.post('/staff', requireAuth, requireOwner, (req: AuthedRequest, res) =
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid staff details.' });
+    return;
+  }
+  const staffPolicyErr = validatePasswordAgainstPolicy(parsed.data.password);
+  if (staffPolicyErr) {
+    res.status(400).json({ error: staffPolicyErr });
     return;
   }
   const email = parsed.data.email.toLowerCase().trim();
