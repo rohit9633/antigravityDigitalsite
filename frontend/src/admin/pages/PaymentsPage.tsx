@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ApiGatewayProvider, GatewayPublicConfig, PaymentEnvironment, RedirectDestinationType } from '../../../../shared/types';
 import { apiFetch, ApiError, emitAdminChangePopup } from '../../lib/api';
+import { CustomSelect } from '../components/CustomSelect';
 
 export function PaymentsPage() {
   const [config, setConfig] = useState<GatewayPublicConfig | null>(null);
@@ -524,17 +525,17 @@ export function PaymentsPage() {
             {/* Destination Type Selector */}
             <div className="text-xs">
               <label className="block font-semibold text-[#0F1028] mb-1">Destination Type</label>
-              <select
+              <CustomSelect
                 value={destType}
-                onChange={(e) => setDestType(e.target.value as RedirectDestinationType)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium focus:outline-none focus:border-[#8543F8]"
-              >
-                <option value="razorpay_link">Razorpay Payment Page / Payment Link</option>
-                <option value="cashfree_form">Cashfree Payment Form / Payment Link</option>
-                <option value="superprofile">SuperProfile Hosted Checkout</option>
-                <option value="google_form">Google Form (Lead / Enquiry + Redirect)</option>
-                <option value="custom_url">Custom Payment / Affiliate URL</option>
-              </select>
+                onChange={(v) => setDestType(v as RedirectDestinationType)}
+                options={[
+                  { value: 'razorpay_link', label: 'Razorpay Payment Page / Payment Link' },
+                  { value: 'cashfree_form', label: 'Cashfree Payment Form / Payment Link' },
+                  { value: 'superprofile', label: 'SuperProfile Hosted Checkout' },
+                  { value: 'google_form', label: 'Google Form (Lead / Enquiry + Redirect)' },
+                  { value: 'custom_url', label: 'Custom Payment / Affiliate URL' }
+                ]}
+              />
             </div>
 
             {destType === 'google_form' && (

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ButtonConfig, ProductItem } from '../../../../shared/types';
 import { apiFetch, ApiError, emitAdminChangePopup } from '../../lib/api';
+import { CustomSelect } from '../components/CustomSelect';
 
 function formatDateTime(iso?: string) {
   if (!iso) return '—';
@@ -581,16 +582,17 @@ export function ButtonManagerPage() {
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="block font-semibold mb-1">Action</label>
-                <select
+                <CustomSelect
+                  size="sm"
                   value={selectedBtn.action}
-                  onChange={(e) => setSelectedBtn({ ...selectedBtn, action: e.target.value as ButtonConfig['action'] })}
-                  className="w-full h-9 px-2 rounded-lg border border-[#E2E8F0]"
-                >
-                  <option value="checkout">Checkout</option>
-                  <option value="redirect">Redirect URL</option>
-                  <option value="superprofile">SuperProfile</option>
-                  <option value="google_form">Google Form</option>
-                </select>
+                  onChange={(v) => setSelectedBtn({ ...selectedBtn, action: v as ButtonConfig['action'] })}
+                  options={[
+                    { value: 'checkout', label: 'Checkout' },
+                    { value: 'redirect', label: 'Redirect URL' },
+                    { value: 'superprofile', label: 'SuperProfile' },
+                    { value: 'google_form', label: 'Google Form' }
+                  ]}
+                />
               </div>
               <div>
                 <label className="block font-semibold mb-1">Bg Color</label>

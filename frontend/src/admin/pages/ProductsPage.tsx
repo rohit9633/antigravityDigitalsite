@@ -284,26 +284,26 @@ export function ProductsPage() {
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">Currency</label>
-                  <select
+                  <CustomSelect
                     value={editing.currency || 'INR'}
-                    onChange={(e) => setEditing({ ...editing, currency: e.target.value as 'INR' | 'USD' })}
-                    className="w-full h-10 px-2.5 rounded-xl border border-[#E2E8F0] text-sm"
-                  >
-                    <option value="INR">INR (₹)</option>
-                    <option value="USD">USD ($)</option>
-                  </select>
+                    onChange={(v) => setEditing({ ...editing, currency: v as 'INR' | 'USD' })}
+                    options={[
+                      { value: 'INR', label: 'INR (₹)' },
+                      { value: 'USD', label: 'USD ($)' }
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">Status</label>
-                  <select
+                  <CustomSelect
                     value={editing.status || 'published'}
-                    onChange={(e) => setEditing({ ...editing, status: e.target.value as 'published' | 'draft' | 'archived' })}
-                    className="w-full h-10 px-2.5 rounded-xl border border-[#E2E8F0] text-sm"
-                  >
-                    <option value="published">Published</option>
-                    <option value="draft">Draft</option>
-                    <option value="archived">Archived</option>
-                  </select>
+                    onChange={(v) => setEditing({ ...editing, status: v as 'published' | 'draft' | 'archived' })}
+                    options={[
+                      { value: 'published', label: 'Published' },
+                      { value: 'draft', label: 'Draft' },
+                      { value: 'archived', label: 'Archived' }
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -319,21 +319,22 @@ export function ProductsPage() {
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">Product Type</label>
-                  <select
+                  <CustomSelect
+                    searchable
                     value={editing.type || 'ebook'}
-                    onChange={(e) => setEditing({ ...editing, type: e.target.value as ProductItem['type'] })}
-                    className="w-full h-10 px-2.5 rounded-xl border border-[#E2E8F0]"
-                  >
-                    <option value="video_course">Video Course</option>
-                    <option value="ebook">E-Book</option>
-                    <option value="pdf">PDF</option>
-                    <option value="zip">ZIP Bundle</option>
-                    <option value="template">Canva / Website Template</option>
-                    <option value="software">Software Product</option>
-                    <option value="gaming">Gaming Product</option>
-                    <option value="electronics">Digital Electronics</option>
-                    <option value="physical">Physical Product</option>
-                  </select>
+                    onChange={(v) => setEditing({ ...editing, type: v as ProductItem['type'] })}
+                    options={[
+                      { value: 'video_course', label: 'Video Course' },
+                      { value: 'ebook', label: 'E-Book' },
+                      { value: 'pdf', label: 'PDF' },
+                      { value: 'zip', label: 'ZIP Bundle' },
+                      { value: 'template', label: 'Canva / Website Template' },
+                      { value: 'software', label: 'Software Product' },
+                      { value: 'gaming', label: 'Gaming Product' },
+                      { value: 'electronics', label: 'Digital Electronics' },
+                      { value: 'physical', label: 'Physical Product' }
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -384,30 +385,28 @@ export function ProductsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold mb-1">Delivery Method</label>
-                    <select
+                    <CustomSelect
+                      size="sm"
                       value={editing.deliveryMethod || 'protected_file'}
-                      onChange={(e) => setEditing({ ...editing, deliveryMethod: e.target.value as ProductItem['deliveryMethod'] })}
-                      className="w-full h-9 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
-                    >
-                      <option value="protected_file">Protected Private File Download</option>
-                      <option value="google_drive">Private Google Drive Access</option>
-                      <option value="course_access">Course Access Portal</option>
-                      <option value="email_only">Email Confirmation Only</option>
-                    </select>
+                      onChange={(v) => setEditing({ ...editing, deliveryMethod: v as ProductItem['deliveryMethod'] })}
+                      options={[
+                        { value: 'protected_file', label: 'Protected Private File Download' },
+                        { value: 'google_drive', label: 'Private Google Drive Access' },
+                        { value: 'course_access', label: 'Course Access Portal' },
+                        { value: 'email_only', label: 'Email Confirmation Only' }
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Protected File</label>
-                    <select
+                    <CustomSelect
+                      size="sm"
+                      searchable
                       value={editing.deliveryFileName || ''}
-                      onChange={(e) => setEditing({ ...editing, deliveryFileName: e.target.value })}
-                      className="w-full h-9 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
-                    >
-                      {privateFiles.map((f) => (
-                        <option key={f} value={f}>
-                          {f}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setEditing({ ...editing, deliveryFileName: v })}
+                      placeholder="Select private file..."
+                      options={privateFiles.map((f) => ({ value: f, label: f }))}
+                    />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

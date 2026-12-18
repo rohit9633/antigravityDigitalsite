@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import type { PageSection, PageSectionType, ProductItem } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
+import { CustomSelect } from '../components/CustomSelect';
 
 const SECTION_TEMPLATES: Array<{ type: PageSectionType; label: string }> = [
   { type: 'announcement', label: 'Announcement Bar' },
@@ -285,17 +286,13 @@ export function WebsiteBuilderPage() {
       {/* TOP BUILDER TOOLBAR */}
       <div className="bg-white border-b border-[#E2E8F0] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-16 z-20">
         <div className="flex items-center gap-2 flex-wrap">
-          <select
+          <CustomSelect
+            size="sm"
             value={pageSlug}
-            onChange={(e) => setPageSlug(e.target.value)}
-            className="h-9 px-3 rounded-xl border border-[#E2E8F0] text-xs font-semibold bg-[#F8F9FC]"
-          >
-            {landingPages.map((p) => (
-              <option key={p.pageSlug} value={p.pageSlug}>
-                Page: /{p.pageSlug}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => setPageSlug(v)}
+            className="min-w-[155px]"
+            options={landingPages.map((p) => ({ value: p.pageSlug, label: `Page: /${p.pageSlug}` }))}
+          />
 
           <button
             type="button"
@@ -654,35 +651,34 @@ export function WebsiteBuilderPage() {
                     </div>
                     <div>
                       <label className="block font-medium text-[#64748B] mb-1">Action</label>
-                      <select
+                      <CustomSelect
+                        size="sm"
                         value={selectedSection.content.buttonAction || 'checkout'}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           updateSelected({
-                            content: { ...selectedSection.content, buttonAction: e.target.value as 'checkout' | 'redirect' | 'scroll' }
+                            content: { ...selectedSection.content, buttonAction: v as 'checkout' | 'redirect' | 'scroll' }
                           })
                         }
-                        className="w-full h-9 px-2 rounded-xl border border-[#E2E8F0]"
-                      >
-                        <option value="checkout">Checkout / Active Mode</option>
-                        <option value="redirect">Custom Redirect URL</option>
-                        <option value="scroll">Scroll to Pricing</option>
-                      </select>
+                        options={[
+                          { value: 'checkout', label: 'Checkout / Active Mode' },
+                          { value: 'redirect', label: 'Custom Redirect URL' },
+                          { value: 'scroll', label: 'Scroll to Pricing' }
+                        ]}
+                      />
                     </div>
                   </div>
                   <div>
                     <label className="block font-medium text-[#64748B] mb-1">Linked Product</label>
-                    <select
+                    <CustomSelect
+                      size="sm"
+                      searchable
                       value={selectedSection.content.productId || ''}
-                      onChange={(e) => updateSelected({ content: { ...selectedSection.content, productId: e.target.value } })}
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#E2E8F0]"
-                    >
-                      <option value="">Default Store Product</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (₹{p.sellingPrice})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => updateSelected({ content: { ...selectedSection.content, productId: v } })}
+                      options={[
+                        { value: '', label: 'Default Store Product' },
+                        ...products.map((p) => ({ value: p.id, label: `${p.name} (₹${p.sellingPrice})` }))
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="block font-medium text-[#64748B] mb-1">Image URL</label>
@@ -704,17 +700,18 @@ export function WebsiteBuilderPage() {
                   </div>
                   <div>
                     <label className="block font-medium text-[#64748B] mb-1">Alignment</label>
-                    <select
+                    <CustomSelect
+                      size="sm"
                       value={selectedSection.content.alignment || 'left'}
-                      onChange={(e) =>
-                        updateSelected({ content: { ...selectedSection.content, alignment: e.target.value as 'left' | 'center' | 'right' } })
+                      onChange={(v) =>
+                        updateSelected({ content: { ...selectedSection.content, alignment: v as 'left' | 'center' | 'right' } })
                       }
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#E2E8F0]"
-                    >
-                      <option value="left">Left</option>
-                      <option value="center">Center</option>
-                      <option value="right">Right</option>
-                    </select>
+                      options={[
+                        { value: 'left', label: 'Left' },
+                        { value: 'center', label: 'Center' },
+                        { value: 'right', label: 'Right' }
+                      ]}
+                    />
                   </div>
                 </div>
               )}
@@ -795,20 +792,21 @@ export function WebsiteBuilderPage() {
                   </div>
                   <div>
                     <label className="block font-medium text-[#64748B] mb-1">Animation</label>
-                    <select
+                    <CustomSelect
+                      size="sm"
                       value={selectedSection.advanced.animation || 'fade'}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         updateSelected({
-                          advanced: { ...selectedSection.advanced, animation: e.target.value as 'none' | 'fade' | 'slide-up' | 'zoom' }
+                          advanced: { ...selectedSection.advanced, animation: v as 'none' | 'fade' | 'slide-up' | 'zoom' }
                         })
                       }
-                      className="w-full h-9 px-2.5 rounded-xl border border-[#E2E8F0]"
-                    >
-                      <option value="none">None</option>
-                      <option value="fade">Fade</option>
-                      <option value="slide-up">Slide Up</option>
-                      <option value="zoom">Zoom</option>
-                    </select>
+                      options={[
+                        { value: 'none', label: 'None' },
+                        { value: 'fade', label: 'Fade' },
+                        { value: 'slide-up', label: 'Slide Up' },
+                        { value: 'zoom', label: 'Zoom' }
+                      ]}
+                    />
                   </div>
                   <label className="flex items-center justify-between py-1">
                     <span>Visible on Mobile</span>

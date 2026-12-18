@@ -1819,23 +1819,26 @@ export function SettingsPage() {
 
               {/* 19. Sensitive Action Re-Authentication */}
               <div className="p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-[#0F1028]">19. Sensitive Action Re-Authentication</span>
-                  <select
-                    value={settings.security?.reauthWindowMinutes ?? 30}
-                    onChange={(e) =>
+                  <CustomSelect
+                    size="sm"
+                    align="right"
+                    className="min-w-[130px]"
+                    value={String(settings.security?.reauthWindowMinutes ?? 30)}
+                    onChange={(v) =>
                       setSettings({
                         ...settings,
-                        security: { ...(settings.security || {}), reauthWindowMinutes: Number(e.target.value) }
+                        security: { ...(settings.security || {}), reauthWindowMinutes: Number(v) }
                       })
                     }
-                    className="h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
-                  >
-                    <option value={5}>Every 5 min</option>
-                    <option value={15}>Every 15 min</option>
-                    <option value={30}>Every 30 min</option>
-                    <option value={60}>Every 60 min</option>
-                  </select>
+                    options={[
+                      { value: '5', label: 'Every 5 min' },
+                      { value: '15', label: 'Every 15 min' },
+                      { value: '30', label: 'Every 30 min' },
+                      { value: '60', label: 'Every 60 min' }
+                    ]}
+                  />
                 </div>
                 <div className="flex gap-2">
                   <input
@@ -1875,22 +1878,23 @@ export function SettingsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#64748B] mb-1">07. Session Timeout</label>
-                  <select
-                    value={settings.security?.sessionTimeoutMinutes ?? 10080}
-                    onChange={(e) =>
+                  <CustomSelect
+                    size="sm"
+                    value={String(settings.security?.sessionTimeoutMinutes ?? 10080)}
+                    onChange={(v) =>
                       setSettings({
                         ...settings,
-                        security: { ...(settings.security || {}), sessionTimeoutMinutes: Number(e.target.value) }
+                        security: { ...(settings.security || {}), sessionTimeoutMinutes: Number(v) }
                       })
                     }
-                    className="w-full h-9 px-2.5 rounded-lg border border-[#E2E8F0] bg-white"
-                  >
-                    <option value={30}>30 Minutes</option>
-                    <option value={60}>1 Hour</option>
-                    <option value={360}>6 Hours</option>
-                    <option value={1440}>24 Hours</option>
-                    <option value={10080}>7 Days (Default)</option>
-                  </select>
+                    options={[
+                      { value: '30', label: '30 Minutes' },
+                      { value: '60', label: '1 Hour' },
+                      { value: '360', label: '6 Hours' },
+                      { value: '1440', label: '24 Hours' },
+                      { value: '10080', label: '7 Days (Default)' }
+                    ]}
+                  />
                 </div>
                 <label className="flex items-center justify-between p-2.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] cursor-pointer mt-4 sm:mt-0">
                   <span className="font-semibold">17. Automatic Session Expiry</span>
@@ -2427,10 +2431,13 @@ export function SettingsPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5">
                     <span>🔄 Auto Health Check:</span>
-                    <select
-                      value={autoHealthMinutes}
-                      onChange={async (e) => {
-                        const mins = Number(e.target.value);
+                    <CustomSelect
+                      size="sm"
+                      align="right"
+                      className="min-w-[135px]"
+                      value={String(autoHealthMinutes)}
+                      onChange={async (v) => {
+                        const mins = Number(v);
                         setAutoHealthMinutes(mins);
                         const next = {
                           ...settings,
@@ -2439,14 +2446,14 @@ export function SettingsPage() {
                         setSettings(next);
                         await saveSettings(next);
                       }}
-                      className="h-8 px-2 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
-                    >
-                      <option value={0}>Off</option>
-                      <option value={5}>Every 5 min</option>
-                      <option value={15}>Every 15 min</option>
-                      <option value={30}>Every 30 min</option>
-                      <option value={60}>Every 60 min</option>
-                    </select>
+                      options={[
+                        { value: '0', label: 'Off' },
+                        { value: '5', label: 'Every 5 min' },
+                        { value: '15', label: 'Every 15 min' },
+                        { value: '30', label: 'Every 30 min' },
+                        { value: '60', label: 'Every 60 min' }
+                      ]}
+                    />
                   </div>
                   <label className="flex items-center gap-1.5 cursor-pointer font-semibold">
                     <input
@@ -2575,19 +2582,22 @@ export function SettingsPage() {
                     ))}
                   </div>
 
-                  <select
+                  <CustomSelect
+                    size="sm"
+                    align="right"
+                    className="min-w-[195px]"
                     value={healthCategoryFilter}
-                    onChange={(e) => setHealthCategoryFilter(e.target.value)}
-                    className="h-8 px-2.5 rounded-lg border border-[#E2E8F0] bg-white font-semibold text-[#0F1028]"
-                  >
-                    <option value="all">All Categories</option>
-                    <option value="pages">Pages</option>
-                    <option value="payments">Payments & CTA</option>
-                    <option value="media">Media (Images/Videos)</option>
-                    <option value="delivery">Delivery & Email</option>
-                    <option value="infra">Database, API, CSS/JS & Mobile</option>
-                    <option value="policies">Policies & Contact</option>
-                  </select>
+                    onChange={(v) => setHealthCategoryFilter(v)}
+                    options={[
+                      { value: 'all', label: 'All Categories' },
+                      { value: 'pages', label: 'Pages' },
+                      { value: 'payments', label: 'Payments & CTA' },
+                      { value: 'media', label: 'Media (Images/Videos)' },
+                      { value: 'delivery', label: 'Delivery & Email' },
+                      { value: 'infra', label: 'Database, API, CSS/JS & Mobile' },
+                      { value: 'policies', label: 'Policies & Contact' }
+                    ]}
+                  />
 
                   {hasActiveFilter && (
                     <button

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, Clock, Eye, Gift, Plus, Tag, Trash2 } from 'lucide-react';
 import type { OfferCoupon } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
+import { CustomSelect } from '../components/CustomSelect';
 
 export function OffersPage() {
   const [offers, setOffers] = useState<OfferCoupon[]>([]);
@@ -73,14 +74,15 @@ export function OffersPage() {
                 className="w-full focus:outline-none font-semibold"
               />
             </div>
-            <select
+            <CustomSelect
               value={discountType}
-              onChange={(e) => setDiscountType(e.target.value as 'percentage' | 'fixed')}
-              className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white font-medium"
-            >
-              <option value="percentage">% Off</option>
-              <option value="fixed">₹ Flat Off</option>
-            </select>
+              onChange={(v) => setDiscountType(v as 'percentage' | 'fixed')}
+              className="min-w-[130px]"
+              options={[
+                { value: 'percentage', label: '% Off' },
+                { value: 'fixed', label: '₹ Flat Off' }
+              ]}
+            />
           </div>
         </div>
 
