@@ -62,6 +62,20 @@ function buildAdminChangeLabel(
     const t = resData.theme as Record<string, unknown> | undefined;
     return { title: `Theme Duplicated: ${String(t?.name || 'Copy')}`, detail: '' };
   }
+  if (url.includes('/api/admin/themes/') && url.endsWith('/pin')) {
+    const t = resData.theme as Record<string, unknown> | undefined;
+    return {
+      title: `${t?.pinned ? 'Theme Pinned' : 'Theme Unpinned'}: ${String(t?.name || 'Theme')}`,
+      detail: ''
+    };
+  }
+  if (url.includes('/api/admin/themes/') && url.endsWith('/html') && m === 'PUT') {
+    return { title: 'Custom Theme Page Updated', detail: 'Saved directly from Visual Editor' };
+  }
+  if (url.includes('/api/admin/themes/') && m === 'PUT') {
+    const t = resData.theme as Record<string, unknown> | undefined;
+    return { title: `Theme Renamed: ${String(t?.name || reqBody.name || 'Theme')}`, detail: '' };
+  }
   if (url.includes('/api/admin/themes/') && m === 'DELETE') {
     return { title: 'Theme Deleted', detail: '' };
   }

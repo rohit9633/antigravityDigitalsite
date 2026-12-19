@@ -4,7 +4,16 @@ import multer from 'multer';
 import type { ThemeDefinition } from '../../../shared/types.js';
 import { deleteDoc, getDoc, listDocs, setDoc, writeAuditLog } from '../db/sqlite.js';
 import { requireAuth, requirePermission, type AuthedRequest } from '../security/auth.js';
+import { sanitizeUploadedHtml } from '../security/sanitize.js';
 import { buildSampleThemeZipBuffer, processUploadedThemeZip, updateThemeMappings } from '../services/themeZip.js';
+
+function sortThemes(list: ThemeDefinition[]): ThemeDefinition[] {
+  return [...list].sort((a, b) => {
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    return 0;
+  });
+}
 
 export const themesRouter = Router();
 const uploadZip = multer({
@@ -13,7 +22,7 @@ const uploadZip = multer({
 });
 
 themesRouter.get('/', requireAuth, (_req, res) => {
-  const themes = listDocs<ThemeDefinition>('themes');
+  const themes = sortThemes(listDocs<ThemeDefinition>('themes'));
   res.json({ themes });
 });
 
@@ -94,7 +103,20 @@ themesRouter.post('/:id/activate', requireAuth, requirePermission('themes'), (re
   }
 
   writeAuditLog(req.admin!.email, 'theme_activated', 'themes', { themeId: target.id }, req.ip || '');
-  res.json({ ok: true, themes: listDocs<ThemeDefinition>('themes') });
+  res.json({ ok: true, themes: sortThemes(listDocs<ThemeDefinition>('themes')) });
+});
+
+themesRouter.post('/:id/pin', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
+  const target = getDoc<ThemeDefinition>('themes', String(req.params.id));
+  if (!target) {
+    res.status(404).json({ error: 'Theme not found.' });
+    return;
+  }
+  const nextPinned = req.body?.pinned !== undefined ? Boolean(req.body.pinned) : !Boolean(target.pinned);
+  const updated: ThemeDefinition = { ...target, pinned: nextPinned };
+  setDoc('themes', target.id, updated);
+  writeAuditLog(req.admin!.email, nextPinned ? 'theme_pinned' : 'theme_unpinned', 'themes', { themeId: target.id }, req.ip || '');
+  res.json({ ok: true, theme: updated, themes: sortThemes(listDocs<ThemeDefinition>('themes')) });
 });
 
 themesRouter.post('/:id/duplicate', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
@@ -117,20 +139,39 @@ themesRouter.post('/:id/duplicate', requireAuth, requirePermission('themes'), (r
   res.json({ ok: true, theme: copy });
 });
 
-themesRouter.put('/:id', requireAuth, requirePermission('themes'), (req, res) => {
-  const existing = getDoc<ThemeDefinition>('themes', req.params.id);
+themesRouter.put('/:id', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
+  const existing = getDoc<ThemeDefinition>('themes', String(req.params.id));
   if (!existing) {
     res.status(404).json({ error: 'Theme not found.' });
     return;
   }
   const updated: ThemeDefinition = {
     ...existing,
-    name: req.body?.name || existing.name,
-    tagline: req.body?.tagline || existing.tagline,
+    name: typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : existing.name,
+    tagline: typeof req.body?.tagline === 'string' ? req.body.tagline : existing.tagline,
+    pinned: req.body?.pinned !== undefined ? Boolean(req.body.pinned) : existing.pinned,
     palette: req.body?.palette || existing.palette
   };
   setDoc('themes', existing.id, updated);
-  res.json({ ok: true, theme: updated });
+  writeAuditLog(req.admin!.email, 'theme_updated', 'themes', { themeId: existing.id, name: updated.name }, req.ip || '');
+  res.json({ ok: true, theme: updated, themes: sortThemes(listDocs<ThemeDefinition>('themes')) });
+});
+
+themesRouter.put('/:id/html', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
+  const themeId = String(req.params.id);
+  const theme = getDoc<ThemeDefinition>('themes', themeId);
+  const existingHtml = getDoc<{ html: string; css: string; mappings: Record<string, string> }>('themeHtml', themeId);
+  if (!theme || !existingHtml) {
+    res.status(404).json({ error: 'Custom HTML theme not found.' });
+    return;
+  }
+  const incomingHtml = typeof req.body?.html === 'string' ? sanitizeUploadedHtml(req.body.html).cleanHtml : existingHtml.html;
+  const incomingCss = typeof req.body?.css === 'string' ? req.body.css : existingHtml.css;
+  const incomingMappings = req.body?.mappings && typeof req.body.mappings === 'object' ? req.body.mappings : existingHtml.mappings;
+  const nextDoc = { html: incomingHtml, css: incomingCss, mappings: incomingMappings };
+  setDoc('themeHtml', themeId, nextDoc);
+  writeAuditLog(req.admin!.email, 'theme_html_edited', 'themes', { themeId }, req.ip || '');
+  res.json({ ok: true, ...nextDoc });
 });
 
 themesRouter.get('/:id/export', requireAuth, (req, res) => {

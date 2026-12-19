@@ -485,3 +485,34 @@ test('12. Website Health Check Monitor (30 Components, Speed & History)', async 
   assert.ok(Array.isArray(scanRes.data.history));
   assert.ok(scanRes.data.history.length >= 2);
 });
+
+test('13. Theme First-Active Ordering, Pinning, Rename & Custom Theme Direct Editing', async () => {
+  // Active theme (shopkart from test 07) must be 1st in GET /api/admin/themes
+  const list1 = await req('/api/admin/themes');
+  assert.equal(list1.status, 200);
+  assert.equal(list1.data.themes[0].active, true);
+
+  // Pin gamingx -> should appear right after active (index 1)
+  const pinRes = await req('/api/admin/themes/gamingx/pin', {
+    method: 'POST',
+    body: JSON.stringify({ pinned: true })
+  });
+  assert.equal(pinRes.status, 200);
+  assert.equal(pinRes.data.theme.pinned, true);
+  assert.equal(pinRes.data.themes[0].active, true);
+  assert.equal(pinRes.data.themes[1].id, 'gamingx');
+
+  // Rename theme
+  const renameRes = await req('/api/admin/themes/gamingx', {
+    method: 'PUT',
+    body: JSON.stringify({ name: 'GamingX Pro Max' })
+  });
+  assert.equal(renameRes.status, 200);
+  assert.equal(renameRes.data.theme.name, 'GamingX Pro Max');
+
+  // Public store ?theme= override should return requested theme
+  const previewStore = await req('/api/public/store?page=home&preview=1&theme=gamingx');
+  assert.equal(previewStore.status, 200);
+  assert.equal(previewStore.data.theme.id, 'gamingx');
+  assert.equal(previewStore.data.theme.name, 'GamingX Pro Max');
+});

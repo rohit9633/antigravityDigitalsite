@@ -1,14 +1,22 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Copy,
   Download,
   ExternalLink,
   Layers,
+  Pencil,
+  Pin,
+  PinOff,
+  Search,
   ShieldCheck,
   Trash2,
-  Upload
+  Upload,
+  Wand2,
+  X
 } from 'lucide-react';
 import type { ThemeDefinition } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
@@ -31,8 +39,20 @@ interface ParsedThemeReport {
   mappings: Record<string, string>;
 }
 
+function sortThemesClient(list: ThemeDefinition[]): ThemeDefinition[] {
+  return [...list].sort((a, b) => {
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    return 0;
+  });
+}
+
 export function ThemesPage() {
+  const navigate = useNavigate();
   const [themes, setThemes] = useState<ThemeDefinition[]>([]);
+  const [search, setSearch] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
   const [wizardStep, setWizardStep] = useState<number>(0);
   const [report, setReport] = useState<ParsedThemeReport | null>(null);
   const [mappings, setMappings] = useState<Record<string, string>>({});
@@ -41,7 +61,7 @@ export function ThemesPage() {
 
   const loadThemes = async () => {
     const res = await apiFetch<{ themes: ThemeDefinition[] }>('/api/admin/themes');
-    setThemes(res.themes || []);
+    setThemes(sortThemesClient(res.themes || []));
   };
 
   useEffect(() => {
@@ -50,7 +70,26 @@ export function ThemesPage() {
 
   const handleActivate = async (id: string) => {
     const res = await apiFetch<{ themes: ThemeDefinition[] }>(`/api/admin/themes/${id}/activate`, { method: 'POST' });
-    setThemes(res.themes);
+    setThemes(sortThemesClient(res.themes || []));
+  };
+
+  const handleTogglePin = async (theme: ThemeDefinition) => {
+    const res = await apiFetch<{ themes: ThemeDefinition[] }>(`/api/admin/themes/${theme.id}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ pinned: !theme.pinned })
+    });
+    setThemes(sortThemesClient(res.themes || []));
+  };
+
+  const handleSaveRename = async (themeId: string) => {
+    if (!editingName.trim()) return;
+    const res = await apiFetch<{ themes: ThemeDefinition[] }>(`/api/admin/themes/${themeId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name: editingName.trim() })
+    });
+    setThemes(sortThemesClient(res.themes || []));
+    setEditingId(null);
+    setEditingName('');
   };
 
   const handleDuplicate = async (id: string) => {
@@ -97,16 +136,32 @@ export function ThemesPage() {
     setWizardStep(10);
   };
 
+  const sortedFilteredThemes = sortThemesClient(themes).filter((t) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return `${t.name} ${t.tagline} ${t.purpose}`.toLowerCase().includes(q);
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Theme Manager</h1>
           <p className="text-sm text-[#64748B]">
-            Switch between 5+ built-in storefront themes or upload a custom HTML/CSS theme ZIP.
+            Your active public theme always appears <strong>1st</strong>, followed by <strong>Pinned (📌)</strong> themes. Rename, pin, preview, or open any theme in Website Builder.
           </p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search theme..."
+              className="h-10 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-xs w-48"
+            />
+          </div>
           <a
             href="/api/admin/themes/sample-zip"
             className="h-10 px-3.5 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F8F9FC] text-xs font-semibold flex items-center gap-2"
@@ -144,9 +199,19 @@ export function ThemesPage() {
               '6-8. Map Fields & CTA',
               '9-10. Preview & Activate'
             ].map((lbl, i) => {
-              const active = (i === 0 && wizardStep <= 2) || (i === 1 && wizardStep <= 4 && wizardStep > 2) || (i === 2 && wizardStep === 5) || (i === 3 && wizardStep >= 6 && wizardStep <= 8) || (i === 4 && wizardStep >= 9);
+              const active =
+                (i === 0 && wizardStep <= 2) ||
+                (i === 1 && wizardStep <= 4 && wizardStep > 2) ||
+                (i === 2 && wizardStep === 5) ||
+                (i === 3 && wizardStep >= 6 && wizardStep <= 8) ||
+                (i === 4 && wizardStep >= 9);
               return (
-                <div key={lbl} className={`px-2.5 py-1.5 rounded-lg font-semibold text-center ${active ? 'bg-[#6722DD] text-white' : 'bg-white text-[#64748B] border border-[#E2E8F0]'}`}>
+                <div
+                  key={lbl}
+                  className={`px-2.5 py-1.5 rounded-lg font-semibold text-center ${
+                    active ? 'bg-[#6722DD] text-white' : 'bg-white text-[#64748B] border border-[#E2E8F0]'
+                  }`}
+                >
                   {lbl}
                 </div>
               );
@@ -262,98 +327,182 @@ export function ThemesPage() {
         </div>
       )}
 
-      {/* Theme Grid */}
+      {/* Theme Grid — Active Public Theme Always 1st, Pinned Next */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {themes.map((theme) => (
-          <div
-            key={theme.id}
-            className={`fk-card p-5 flex flex-col justify-between gap-4 transition border-2 ${
-              theme.active ? 'border-[#8543F8] bg-[#FAF8FF]' : 'border-[#E2E8F0]'
-            }`}
-          >
-            <div>
-              <div
-                className="h-36 rounded-xl p-4 flex flex-col justify-between text-white relative overflow-hidden mb-4"
-                style={{
-                  background: `linear-gradient(135deg, ${theme.palette.bg} 0%, ${theme.palette.primary} 100%)`
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/15 backdrop-blur-xs">
-                    {theme.isCustom ? 'Custom ZIP' : theme.fontHeading}
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                      theme.active ? 'bg-[#22C55E] text-white' : 'bg-black/30 text-white'
+        {sortedFilteredThemes.map((theme) => {
+          const isEditing = editingId === theme.id;
+          return (
+            <div
+              key={theme.id}
+              className={`fk-card p-5 flex flex-col justify-between gap-4 transition border-2 ${
+                theme.active
+                  ? 'border-[#22C55E] bg-[#F0FDF4]/35 shadow-md'
+                  : theme.pinned
+                    ? 'border-[#8543F8] bg-[#FAF8FF]'
+                    : 'border-[#E2E8F0]'
+              }`}
+            >
+              <div>
+                <div
+                  className="h-36 rounded-xl p-4 flex flex-col justify-between text-white relative overflow-hidden mb-4"
+                  style={{
+                    background: `linear-gradient(135deg, ${theme.palette.bg} 0%, ${theme.palette.primary} 100%)`
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/15 backdrop-blur-xs">
+                      {theme.isCustom ? 'Custom ZIP' : theme.fontHeading}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {theme.pinned && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#8543F8] text-white inline-flex items-center gap-1">
+                          <Pin className="w-2.5 h-2.5" /> Pinned
+                        </span>
+                      )}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          theme.active ? 'bg-[#22C55E] text-white' : 'bg-black/30 text-white'
+                        }`}
+                      >
+                        {theme.active ? '🟢 Live Public (1st)' : theme.previewBadge}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-bold truncate">{theme.name}</div>
+                    <div className="text-xs opacity-85 truncate">{theme.tagline}</div>
+                  </div>
+                </div>
+
+                {/* Theme Name + Inline Rename */}
+                {isEditing ? (
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveRename(theme.id);
+                        if (e.key === 'Escape') setEditingId(null);
+                      }}
+                      placeholder="Enter theme name..."
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-[#8543F8] text-xs font-semibold bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveRename(theme.id)}
+                      className="h-8 px-2.5 rounded-lg bg-[#22C55E] text-white text-xs font-semibold flex items-center gap-1"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="h-8 px-2 rounded-lg border border-[#E2E8F0] text-[#64748B]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 mb-2">
+                    <Layers className="w-4 h-4 text-[#6722DD] shrink-0" />
+                    <span className="text-sm font-bold text-[#0F1028] truncate">{theme.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(theme.id);
+                        setEditingName(theme.name);
+                      }}
+                      title="Rename Theme"
+                      className="p-1 rounded-md text-[#64748B] hover:text-[#6722DD] hover:bg-[#F3EDFF]"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[11px] text-[#64748B] ml-auto shrink-0">v{theme.version}</span>
+                  </div>
+                )}
+
+                <p className="text-xs text-[#64748B] leading-relaxed">{theme.purpose}</p>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleActivate(theme.id)}
+                    disabled={theme.active}
+                    className={`flex-1 h-9 rounded-xl text-xs font-semibold transition ${
+                      theme.active
+                        ? 'bg-[#22C55E]/15 text-[#16A34A] cursor-default'
+                        : 'bg-[#6722DD] hover:bg-[#5A1BC8] text-white'
                     }`}
                   >
-                    {theme.active ? 'Active' : theme.previewBadge}
-                  </span>
+                    {theme.active ? 'Live Public Theme' : 'Activate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/admin/website-builder?theme=${encodeURIComponent(theme.id)}`)}
+                    className="h-9 px-3 rounded-xl border border-[#8543F8]/40 bg-[#FAF8FF] hover:bg-[#F3EDFF] text-[#6722DD] text-xs font-semibold flex items-center gap-1"
+                    title="Edit full page in Elementor Website Builder"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" /> Edit Page
+                  </button>
                 </div>
-                <div>
-                  <div className="text-lg font-bold">{theme.name}</div>
-                  <div className="text-xs opacity-85">{theme.tagline}</div>
+
+                <div className="flex items-center gap-1.5 justify-between">
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePin(theme)}
+                    className={`flex-1 h-8 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition ${
+                      theme.pinned
+                        ? 'border-[#8543F8] bg-[#F3EDFF] text-[#6722DD]'
+                        : 'border-[#E2E8F0] hover:bg-[#F8F9FC] text-[#64748B]'
+                    }`}
+                    title={theme.pinned ? 'Unpin Theme' : 'Pin Theme to Top'}
+                  >
+                    {theme.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                    <span>{theme.pinned ? 'Unpin' : 'Pin Top'}</span>
+                  </button>
+                  <a
+                    href={`/?theme=${theme.id}&preview=1`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC] flex items-center justify-center"
+                    title="Full Page Preview"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicate(theme.id)}
+                    className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC]"
+                    title="Duplicate"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <a
+                    href={`/api/admin/themes/${theme.id}/export`}
+                    className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC] flex items-center justify-center"
+                    title="Export ZIP"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </a>
+                  {!theme.active && !theme.isDefault && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(theme.id)}
+                      className="h-8 px-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
-
-              <div className="flex items-center gap-2 mb-2">
-                <Layers className="w-4 h-4 text-[#6722DD]" />
-                <span className="text-sm font-bold text-[#0F1028]">{theme.name}</span>
-                <span className="text-[11px] text-[#64748B] ml-auto">v{theme.version}</span>
-              </div>
-              <p className="text-xs text-[#64748B] leading-relaxed">{theme.purpose}</p>
             </div>
-
-            <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0]">
-              <button
-                type="button"
-                onClick={() => handleActivate(theme.id)}
-                disabled={theme.active}
-                className={`flex-1 h-9 rounded-xl text-xs font-semibold transition ${
-                  theme.active
-                    ? 'bg-[#22C55E]/15 text-[#16A34A] cursor-default'
-                    : 'bg-[#6722DD] hover:bg-[#5A1BC8] text-white'
-                }`}
-              >
-                {theme.active ? 'Active Theme' : 'Activate'}
-              </button>
-              <a
-                href={`/?theme=${theme.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC] flex items-center justify-center"
-                title="Live Preview"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={() => handleDuplicate(theme.id)}
-                className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC]"
-                title="Duplicate"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
-              <a
-                href={`/api/admin/themes/${theme.id}/export`}
-                className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC] flex items-center justify-center"
-                title="Export ZIP"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </a>
-              {!theme.active && !theme.isDefault && (
-                <button
-                  type="button"
-                  onClick={() => handleDelete(theme.id)}
-                  className="h-9 px-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50"
-                  title="Delete"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

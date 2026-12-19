@@ -25,8 +25,13 @@ publicRouter.get('/store', (req, res) => {
     ? getDoc<Record<string, unknown>>('websiteDrafts', pageSlug) || getDoc<Record<string, unknown>>('websitePublished', pageSlug)
     : getDoc<Record<string, unknown>>('websitePublished', pageSlug) || getDoc<Record<string, unknown>>('websitePublished', 'home');
 
+  const requestedTheme = typeof req.query.theme === 'string' ? req.query.theme : '';
   const themes = listDocs<ThemeDefinition>('themes');
-  const activeTheme = themes.find((t) => t.id === published?.themeId) || themes.find((t) => t.active) || themes[0];
+  const activeTheme =
+    (requestedTheme ? themes.find((t) => t.id === requestedTheme) : undefined) ||
+    themes.find((t) => t.id === published?.themeId) ||
+    themes.find((t) => t.active) ||
+    themes[0];
   const customHtml = activeTheme?.isCustom ? getDoc<{ html: string; css: string; mappings: Record<string, string> }>('themeHtml', activeTheme.id) : null;
 
   const products = listDocs<ProductItem>('products').filter((p) => p.status === 'published');

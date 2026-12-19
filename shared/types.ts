@@ -247,6 +247,7 @@ export interface ThemeDefinition {
   tagline: string;
   purpose: string;
   active: boolean;
+  pinned?: boolean;
   isDefault: boolean;
   isCustom: boolean;
   version: string;

@@ -50,7 +50,12 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
   const [cookieDismissed, setCookieDismissed] = useState(false);
 
   useEffect(() => {
-    apiFetch<StorePayload>(`/api/public/store?page=${encodeURIComponent(pageSlug)}&preview=${preview ? '1' : '0'}`)
+    const qs = new URLSearchParams({
+      page: pageSlug,
+      preview: preview ? '1' : '0'
+    });
+    if (themeOverride) qs.set('theme', themeOverride);
+    apiFetch<StorePayload>(`/api/public/store?${qs.toString()}`)
       .then((res) => {
         setStore(res);
         // Apply dynamic SEO Title, Favicon, and Redirect rules from Admin Settings
