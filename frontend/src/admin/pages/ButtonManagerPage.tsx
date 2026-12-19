@@ -226,10 +226,17 @@ export function ButtonManagerPage() {
             <label className="block font-semibold text-[#64748B] mb-1">Destination URL</label>
             <div className="flex gap-1.5">
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 value={globalUrl}
                 onChange={(e) => setGlobalUrl(e.target.value)}
-                placeholder="https://rzp.io/rzp/..."
+                onBlur={() => {
+                  const v = globalUrl.trim();
+                  if (v && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(v) && !v.startsWith('/') && v.includes('.')) {
+                    setGlobalUrl(`https://${v}`);
+                  }
+                }}
+                placeholder="https://rzp.io/rzp/... or www.google.com"
                 className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] text-sm"
               />
               <button

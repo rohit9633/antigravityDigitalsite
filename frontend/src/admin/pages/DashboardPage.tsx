@@ -673,9 +673,16 @@ export function DashboardPage() {
             <label className="block text-xs font-medium text-[#64748B] mb-1.5">Redirect URL</label>
             <div className="relative flex items-center">
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 value={redirectUrl}
                 onChange={(e) => setRedirectUrl(e.target.value)}
+                onBlur={() => {
+                  const v = redirectUrl.trim();
+                  if (v && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(v) && !v.startsWith('/') && v.includes('.')) {
+                    setRedirectUrl(`https://${v}`);
+                  }
+                }}
                 className="w-full h-10 pl-3 pr-10 rounded-xl border border-[#E2E8F0] text-sm text-[#0F1028] focus:outline-none focus:border-[#8543F8]"
               />
               <button

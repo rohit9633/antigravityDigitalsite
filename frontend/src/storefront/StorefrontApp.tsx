@@ -202,9 +202,11 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
     }).catch(() => {});
 
     // Check active checkout mode
+    const normalizeExternal = (u: string) =>
+      !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(u) && !u.startsWith('/') && u.includes('.') ? `https://${u}` : u;
     const pay = store.payment;
     if (button?.overrideGlobal && button.action !== 'checkout' && button.redirectUrl) {
-      window.open(button.redirectUrl, button.openInNewTab ? '_blank' : '_self', 'noopener');
+      window.open(normalizeExternal(button.redirectUrl), button.openInNewTab ? '_blank' : '_self', 'noopener');
       return;
     }
 
@@ -215,7 +217,7 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
       }
       const targetUrl = button?.redirectUrl || pay.redirect.redirectUrl;
       if (targetUrl) {
-        window.open(targetUrl, pay.redirect.openInNewTab ? '_blank' : '_self', 'noopener');
+        window.open(normalizeExternal(targetUrl), pay.redirect.openInNewTab ? '_blank' : '_self', 'noopener');
         return;
       }
     }

@@ -162,6 +162,9 @@ export function PaymentsPage() {
         }
       );
       setConfig(res.config);
+      if (res.config?.redirectGateway?.redirectUrl) {
+        setRedirectUrl(res.config.redirectGateway.redirectUrl);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save redirect URL');
     } finally {
@@ -176,6 +179,9 @@ export function PaymentsPage() {
         body: JSON.stringify({ mode, provider })
       });
       setConfig(res.config);
+      if (res.config?.redirectGateway?.redirectUrl) {
+        setRedirectUrl(res.config.redirectGateway.redirectUrl);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cannot switch mode yet');
     }
@@ -579,10 +585,17 @@ export function PaymentsPage() {
               <label className="block font-semibold text-[#0F1028] mb-1">REDIRECT URL</label>
               <div className="flex gap-1.5">
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   value={redirectUrl}
                   onChange={(e) => setRedirectUrl(e.target.value)}
-                  placeholder="https://rzp.io/rzp/oXtrwnC"
+                  onBlur={() => {
+                    const v = redirectUrl.trim();
+                    if (v && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(v) && !v.startsWith('/') && v.includes('.')) {
+                      setRedirectUrl(`https://${v}`);
+                    }
+                  }}
+                  placeholder="https://rzp.io/rzp/oXtrwnC or www.google.com"
                   className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono"
                 />
                 <button

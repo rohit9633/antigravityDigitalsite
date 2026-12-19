@@ -1,8 +1,12 @@
 import path from 'node:path';
 
 export function validateHttpUrl(input: string): { valid: boolean; normalized: string; error?: string } {
-  const raw = (input || '').trim();
+  let raw = (input || '').trim();
   if (!raw) return { valid: false, normalized: '', error: 'URL is required' };
+  // Auto-prepend https:// when user types bare domain like www.google.com or google.com/form
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) && !raw.startsWith('/') && raw.includes('.') && !/\s/.test(raw)) {
+    raw = `https://${raw}`;
+  }
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {

@@ -152,6 +152,33 @@ test('04. Global Buy Now button update triggers price-mismatch warning then appl
 });
 
 test('05. Payment Gateway Div 02 redirect & Div 01 strict verification (no fake success)', async () => {
+  // Bare domain like www.google.com should auto-normalize to https://www.google.com/
+  const bareDomainSave = await req('/api/payments/admin/save-redirect', {
+    method: 'POST',
+    body: JSON.stringify({
+      destinationType: 'custom_url',
+      buttonText: 'Visit Google',
+      redirectUrl: 'www.google.com',
+      applyToAllBuyButtons: true,
+      openInNewTab: true
+    })
+  });
+  assert.equal(bareDomainSave.status, 200);
+  assert.equal(bareDomainSave.data.config.redirectGateway.redirectUrl, 'https://www.google.com/');
+
+  // Unsafe schemes must still be rejected
+  const unsafeUrl = await req('/api/payments/admin/save-redirect', {
+    method: 'POST',
+    body: JSON.stringify({
+      destinationType: 'custom_url',
+      buttonText: 'Bad Link',
+      redirectUrl: 'javascript:alert(1)',
+      applyToAllBuyButtons: true,
+      openInNewTab: true
+    })
+  });
+  assert.equal(unsafeUrl.status, 400);
+
   const saveRedirect = await req('/api/payments/admin/save-redirect', {
     method: 'POST',
     body: JSON.stringify({

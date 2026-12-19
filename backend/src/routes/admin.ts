@@ -227,12 +227,14 @@ adminRouter.get('/buttons', requirePermission('buttons'), (_req, res) => {
 adminRouter.post('/buttons', requirePermission('buttons'), (req: AuthedRequest, res) => {
   const body = req.body as Partial<ButtonConfig>;
   const id = body.id || `btn_${Date.now().toString(36)}`;
+  let normalizedUrl = body.redirectUrl || '';
   if (body.redirectUrl) {
     const check = validateHttpUrl(body.redirectUrl);
     if (!check.valid) {
       res.status(400).json({ error: check.error });
       return;
     }
+    normalizedUrl = check.normalized;
   }
   const existing = getDoc<ButtonConfig>('buttons', id);
   const saved: ButtonConfig = {
@@ -243,7 +245,7 @@ adminRouter.post('/buttons', requirePermission('buttons'), (req: AuthedRequest, 
     productId: body.productId || existing?.productId || 'prod-youtube-mastery',
     pageSlug: body.pageSlug || existing?.pageSlug || 'home',
     action: body.action || existing?.action || 'redirect',
-    redirectUrl: body.redirectUrl || existing?.redirectUrl || '',
+    redirectUrl: body.redirectUrl !== undefined ? normalizedUrl : existing?.redirectUrl || '',
     displayedPrice: body.displayedPrice || existing?.displayedPrice || '₹99',
     backgroundColor: body.backgroundColor || existing?.backgroundColor || '#22C55E',
     textColor: body.textColor || existing?.textColor || '#FFFFFF',
@@ -285,12 +287,14 @@ adminRouter.post('/buttons/global-apply', requirePermission('buttons'), (req: Au
     confirmPriceMismatch = false
   } = req.body || {};
 
+  let normalizedGlobalUrl = '';
   if (redirectUrl && !clearUrl) {
     const check = validateHttpUrl(String(redirectUrl));
     if (!check.valid) {
       res.status(400).json({ error: check.error });
       return;
     }
+    normalizedGlobalUrl = check.normalized;
   }
 
   const buttons = listDocs<ButtonConfig>('buttons');
@@ -330,8 +334,8 @@ adminRouter.post('/buttons/global-apply', requirePermission('buttons'), (req: Au
       if (text) btn.text = String(text);
       if (clearUrl) {
         btn.redirectUrl = '';
-      } else if (redirectUrl) {
-        btn.redirectUrl = String(redirectUrl);
+      } else if (normalizedGlobalUrl) {
+        btn.redirectUrl = normalizedGlobalUrl;
       }
       if (backgroundColor) btn.backgroundColor = String(backgroundColor);
       if (typeof openInNewTab === 'boolean') btn.openInNewTab = openInNewTab;
@@ -346,7 +350,7 @@ adminRouter.post('/buttons/global-apply', requirePermission('buttons'), (req: Au
   if (!hasSelection && !clearUrl) {
     const gw = getGatewayPublicConfig();
     if (text) gw.redirectGateway.buttonText = String(text);
-    if (redirectUrl) gw.redirectGateway.redirectUrl = String(redirectUrl);
+    if (normalizedGlobalUrl) gw.redirectGateway.redirectUrl = normalizedGlobalUrl;
     if (typeof openInNewTab === 'boolean') gw.redirectGateway.openInNewTab = openInNewTab;
     gw.redirectGateway.applyToAllBuyButtons = Boolean(applyToAll);
     setDoc('paymentConfig', 'default', gw);
