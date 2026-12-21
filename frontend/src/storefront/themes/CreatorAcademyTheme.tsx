@@ -131,9 +131,6 @@ export function CreatorAcademyTheme({ sections, products, buttons, reviews, offe
                   {nav.title}
                 </a>
               ))}
-              <Link to="/admin/login" className="text-xs text-slate-400 hover:text-white">
-                Admin
-              </Link>
             </nav>
             {headerBtn && primaryProduct && (
               <button

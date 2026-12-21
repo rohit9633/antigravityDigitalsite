@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Award, BookOpen, CheckCircle2, Cpu, Search, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
 import type { ButtonConfig, ProductItem } from '../../../../shared/types';
 import { CountdownPill, type ThemeProps } from './CreatorAcademyTheme';
@@ -147,7 +146,6 @@ export function DigiStoreTheme({ products, buttons, settings, onBuyClick }: Them
           <div className="font-extrabold text-xl text-[#7C3AED] flex items-center gap-2">
             <Sparkles className="w-5 h-5" /> {settings?.storeName || 'DigiStore'}
           </div>
-          <Link to="/admin/login" className="text-xs font-semibold text-[#64748B]">Owner Login</Link>
         </div>
       </header>
       <section className="max-w-6xl mx-auto px-4 py-12 space-y-8">
