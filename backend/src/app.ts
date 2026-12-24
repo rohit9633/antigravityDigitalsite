@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CONFIG, PUBLIC_MEDIA_DIR, ROOT_DIR } from './config.js';
 import { ensureSeedData } from './db/seed.js';
+import { getDoc } from './db/sqlite.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { paymentsRouter } from './routes/payments.js';
@@ -24,7 +25,34 @@ export function createApp() {
   );
   app.use(
     cors({
-      origin: [CONFIG.frontendUrl, 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4000'],
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const allowed = new Set<string>([
+          CONFIG.frontendUrl,
+          'http://localhost:5173',
+          'http://127.0.0.1:5173',
+          'http://localhost:4000'
+        ]);
+        const settings = getDoc<Record<string, any>>('websiteSettings', 'general');
+        const dom = settings?.domainSettings || {};
+        for (const raw of [dom.corsOrigin, dom.appUrl, dom.frontendUrl, dom.websiteUrl]) {
+          if (typeof raw === 'string' && raw.trim()) {
+            for (const part of raw.split(',')) {
+              const cleaned = part.trim().replace(/\/+$/, '');
+              if (cleaned) allowed.add(cleaned);
+            }
+          }
+        }
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+        if (allowed.has(normalizedOrigin) || allowed.has('*')) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      },
       credentials: true
     })
   );

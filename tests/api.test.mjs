@@ -516,3 +516,51 @@ test('13. Theme First-Active Ordering, Pinning, Rename & Custom Theme Direct Edi
   assert.equal(previewStore.data.theme.id, 'gamingx');
   assert.equal(previewStore.data.theme.name, 'GamingX Pro Max');
 });
+
+test('14. Domain Settings (APP_URL, FRONTEND_URL, API_URL, CORS_ORIGIN) & Live Dynamic CORS', async () => {
+  const cur = await req('/api/admin/settings');
+  assert.equal(cur.status, 200);
+
+  const saveDom = await req('/api/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify({
+      ...cur.data.settings,
+      domain: 'yourstore.in',
+      domainSettings: {
+        primaryDomain: 'yourstore.in',
+        websiteUrl: 'https://yourstore.in',
+        appUrl: 'https://yourstore.in',
+        frontendUrl: 'https://yourstore.in',
+        adminPanelUrl: 'https://yourstore.in/RoyalAdminLogin',
+        apiUrl: 'https://yourstore.in/api',
+        corsOrigin: 'https://yourstore.in'
+      }
+    })
+  });
+  assert.equal(saveDom.status, 200);
+
+  // Backend CORS middleware must dynamically allow https://yourstore.in without restart
+  const corsCheck = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'https://yourstore.in' }
+  });
+  assert.equal(corsCheck.headers.get('access-control-allow-origin'), 'https://yourstore.in');
+
+  // Sitemap uses configured custom Website URL
+  const sitemapRes = await fetch(`${baseUrl}/api/public/sitemap.xml`);
+  const sitemapTxt = await sitemapRes.text();
+  assert.ok(sitemapTxt.includes('<loc>https://yourstore.in/</loc>'));
+
+  // Domain verify returns honest connection status fields
+  const verifyDom = await req('/api/admin/domain/verify', {
+    method: 'POST',
+    body: JSON.stringify({
+      primaryDomain: 'invalid-nonexistent-domain-xyz123.invalid',
+      websiteUrl: 'https://invalid-nonexistent-domain-xyz123.invalid',
+      apiUrl: 'https://invalid-nonexistent-domain-xyz123.invalid/api',
+      corsOrigin: 'https://invalid-nonexistent-domain-xyz123.invalid'
+    })
+  });
+  assert.equal(verifyDom.status, 200);
+  assert.equal(verifyDom.data.connectionStatus.dnsRecords, 'Not verified');
+  assert.equal(verifyDom.data.connectionStatus.sslCertificate, 'Not verified');
+});

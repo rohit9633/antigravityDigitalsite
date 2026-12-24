@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -779,6 +780,74 @@ adminRouter.put('/settings', requireOwner, (req: AuthedRequest, res) => {
   setDoc('websiteSettings', 'general', req.body);
   writeAuditLog(req.admin!.email, 'settings_updated', 'websiteSettings', {}, req.ip || '');
   res.json({ ok: true, settings: req.body });
+});
+
+adminRouter.post('/domain/verify', requireOwner, async (req: AuthedRequest, res) => {
+  const rawDomain = String(req.body?.primaryDomain || '').trim().replace(/^https?:\/\//i, '').split('/')[0];
+  const websiteUrlCheck = validateHttpUrl(String(req.body?.websiteUrl || (rawDomain ? `https://${rawDomain}` : '')));
+  const apiUrlCheck = validateHttpUrl(String(req.body?.apiUrl || (rawDomain ? `https://${rawDomain}/api` : '')));
+
+  let dnsVerified = false;
+  let ips: string[] = [];
+  if (rawDomain && /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(rawDomain)) {
+    try {
+      const records = await dns.lookup(rawDomain, { all: true });
+      if (records.length > 0) {
+        dnsVerified = true;
+        ips = records.map((r) => r.address);
+      }
+    } catch {
+      dnsVerified = false;
+    }
+  }
+
+  let sslVerified = false;
+  let hostingVerified = false;
+  let httpStatus = 0;
+
+  if (websiteUrlCheck.valid && dnsVerified) {
+    try {
+      const resp = await fetch(websiteUrlCheck.normalized, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(3500)
+      });
+      httpStatus = resp.status;
+      hostingVerified = resp.status >= 200 && resp.status < 500;
+      sslVerified = websiteUrlCheck.normalized.startsWith('https://') && hostingVerified;
+    } catch {
+      hostingVerified = false;
+      sslVerified = false;
+    }
+  }
+
+  const connectionStatus = {
+    domain: rawDomain && dnsVerified ? 'Verified' : 'Not verified',
+    dnsRecords: dnsVerified ? `Verified (${ips[0] || 'Resolved'})` : 'Not verified',
+    sslCertificate: sslVerified ? 'Verified (HTTPS Valid)' : 'Not verified',
+    hosting: hostingVerified ? `Verified (HTTP ${httpStatus})` : 'Not verified',
+    checkedAt: new Date().toISOString()
+  };
+
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  const nextSettings = {
+    ...settings,
+    domain: rawDomain || settings.domain,
+    domainSettings: {
+      ...(settings.domainSettings || {}),
+      primaryDomain: rawDomain,
+      websiteUrl: websiteUrlCheck.valid ? websiteUrlCheck.normalized.replace(/\/+$/, '') : req.body?.websiteUrl || '',
+      appUrl: websiteUrlCheck.valid ? websiteUrlCheck.normalized.replace(/\/+$/, '') : req.body?.websiteUrl || '',
+      frontendUrl: websiteUrlCheck.valid ? websiteUrlCheck.normalized.replace(/\/+$/, '') : req.body?.websiteUrl || '',
+      adminPanelUrl: String(req.body?.adminPanelUrl || ''),
+      apiUrl: apiUrlCheck.valid ? apiUrlCheck.normalized.replace(/\/+$/, '') : req.body?.apiUrl || '',
+      corsOrigin: String(req.body?.corsOrigin || ''),
+      connectionStatus
+    }
+  };
+  setDoc('websiteSettings', 'general', nextSettings);
+  writeAuditLog(req.admin!.email, 'domain_verified', 'websiteSettings', { primaryDomain: rawDomain, dnsVerified, sslVerified }, req.ip || '');
+
+  res.json({ ok: true, connectionStatus, settings: nextSettings });
 });
 
 adminRouter.post('/seo/broken-links-scan', requirePermission('pages'), async (_req, res) => {

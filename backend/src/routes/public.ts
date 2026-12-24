@@ -284,7 +284,9 @@ publicRouter.get('/download-info/:token', (req, res) => {
 publicRouter.get('/sitemap.xml', (req, res) => {
   const pages = listDocs<{ slug: string; noIndex?: boolean }>('pages').filter((p) => !p.noIndex);
   const products = listDocs<ProductItem>('products').filter((p) => p.status === 'published');
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  const customWebsiteUrl = String(settings.domainSettings?.websiteUrl || '').replace(/\/+$/, '');
+  const origin = customWebsiteUrl || `${req.protocol}://${req.get('host')}`;
   const urls = [
     `${origin}/`,
     ...pages.map((p) => `${origin}/page/${p.slug}`),
@@ -298,8 +300,9 @@ publicRouter.get('/sitemap.xml', (req, res) => {
 });
 
 publicRouter.get('/robots.txt', (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
   const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  const customWebsiteUrl = String(settings.domainSettings?.websiteUrl || '').replace(/\/+$/, '');
+  const origin = customWebsiteUrl || `${req.protocol}://${req.get('host')}`;
   const seo = settings.seo || {};
   res.setHeader('Content-Type', 'text/plain');
   if (seo.indexingEnabled === false) {

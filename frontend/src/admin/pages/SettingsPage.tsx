@@ -35,7 +35,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
-import { ADMIN_LOGIN_PATH } from '../adminConfig';
+import { ADMIN_BASE_PATH, ADMIN_LOGIN_PATH } from '../adminConfig';
 
 interface CustomSocialLink {
   id: string;
@@ -53,6 +53,7 @@ interface RedirectRule {
 
 type SettingsTab =
   | 'general'
+  | 'domain'
   | 'social'
   | 'seo'
   | 'notifications'
@@ -67,7 +68,7 @@ export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as SettingsTab) || 'general';
   const [tab, setTabState] = useState<SettingsTab>(
-    ['general', 'social', 'seo', 'notifications', 'security', 'health', 'profile', 'thankyou', 'backups'].includes(
+    ['general', 'domain', 'social', 'seo', 'notifications', 'security', 'health', 'profile', 'thankyou', 'backups'].includes(
       initialTab
     )
       ? initialTab
@@ -81,11 +82,13 @@ export function SettingsPage() {
     const q = searchParams.get('tab') as SettingsTab | null;
     if (
       q &&
-      ['general', 'social', 'seo', 'notifications', 'security', 'health', 'profile', 'thankyou', 'backups'].includes(q)
+      ['general', 'domain', 'social', 'seo', 'notifications', 'security', 'health', 'profile', 'thankyou', 'backups'].includes(q)
     ) {
       setTabState(q);
     }
   }, [searchParams]);
+
+  const [verifyingDomain, setVerifyingDomain] = useState(false);
 
   const [settings, setSettings] = useState<Record<string, any> | null>(null);
   const [securityOverview, setSecurityOverview] = useState<Record<string, any> | null>(null);
@@ -211,6 +214,26 @@ export function SettingsPage() {
         url: String(v || ''),
         enabled: Boolean(v)
       }));
+    }
+    if (!st.domainSettings) {
+      const dom = String(st.domain || 'yourstore.in').replace(/^https?:\/\//i, '').split('/')[0];
+      const baseOrigin = `https://${dom}`;
+      st.domainSettings = {
+        primaryDomain: dom,
+        websiteUrl: baseOrigin,
+        appUrl: baseOrigin,
+        frontendUrl: baseOrigin,
+        adminPanelUrl: `${baseOrigin}${ADMIN_BASE_PATH}`,
+        apiUrl: `${baseOrigin}/api`,
+        corsOrigin: baseOrigin,
+        connectionStatus: {
+          domain: 'Not verified',
+          dnsRecords: 'Not verified',
+          sslCertificate: 'Not verified',
+          hosting: 'Not verified',
+          checkedAt: null
+        }
+      };
     }
     if (!st.seo) {
       st.seo = {
@@ -349,6 +372,33 @@ export function SettingsPage() {
   const seo = settings.seo || {};
   const redirects: RedirectRule[] = seo.redirects || [];
   const notifCfg = settings.notifications || {};
+  const domCfg = settings.domainSettings || {};
+  const domConn = domCfg.connectionStatus || {
+    domain: 'Not verified',
+    dnsRecords: 'Not verified',
+    sslCertificate: 'Not verified',
+    hosting: 'Not verified'
+  };
+
+  const applyDomainAutofill = (rawDomainInput: string) => {
+    const cleanDom = rawDomainInput.trim().replace(/^https?:\/\//i, '').split('/')[0];
+    const baseUrl = cleanDom ? `https://${cleanDom}` : '';
+    setSettings({
+      ...settings,
+      domain: cleanDom || settings.domain,
+      domainSettings: {
+        ...domCfg,
+        primaryDomain: cleanDom,
+        websiteUrl: baseUrl,
+        appUrl: baseUrl,
+        frontendUrl: baseUrl,
+        adminPanelUrl: baseUrl ? `${baseUrl}${ADMIN_BASE_PATH}` : '',
+        apiUrl: baseUrl ? `${baseUrl}/api` : '',
+        corsOrigin: baseUrl
+      },
+      seo: baseUrl ? { ...seo, canonicalUrl: `${baseUrl}/` } : seo
+    });
+  };
 
   const playTestChime = () => {
     try {
@@ -395,6 +445,7 @@ export function SettingsPage() {
       <div className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[#F8F9FC] border border-[#E2E8F0] text-xs font-semibold">
         {[
           { id: 'general', label: 'General (20) & Logo' },
+          { id: 'domain', label: 'Domain Settings' },
           { id: 'social', label: 'Custom Social Links' },
           { id: 'seo', label: 'SEO & Search (14)' },
           { id: 'notifications', label: 'Notifications (15)' },
@@ -2754,6 +2805,224 @@ export function SettingsPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB: DOMAIN SETTINGS (APP_URL, FRONTEND_URL, API_URL, CORS_ORIGIN + Connection Status) */}
+      {tab === 'domain' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+          <div className="fk-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe className="w-5 h-5 text-[#0EA5E9]" />
+                <div>
+                  <h2 className="text-base font-bold text-[#0F1028]">Domain Settings</h2>
+                  <p className="text-[#64748B]">Configure custom domain, APP_URL, FRONTEND_URL, API_URL & CORS_ORIGIN without editing .env</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => applyDomainAutofill(domCfg.primaryDomain || 'yourstore.in')}
+                className="h-8 px-3 rounded-lg border border-[#8543F8]/40 bg-[#FAF8FF] text-[#6812F0] font-semibold"
+              >
+                Auto-fill from Domain
+              </button>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F1028] mb-1">Primary Domain</label>
+              <input
+                type="text"
+                value={domCfg.primaryDomain || ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    domain: e.target.value,
+                    domainSettings: { ...domCfg, primaryDomain: e.target.value }
+                  })
+                }
+                placeholder="yourstore.in"
+                className="w-full h-10 px-3.5 rounded-full border border-[#E2E8F0] bg-white font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F1028] mb-1">Website URL (APP_URL / FRONTEND_URL)</label>
+              <input
+                type="text"
+                value={domCfg.websiteUrl || ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    domainSettings: {
+                      ...domCfg,
+                      websiteUrl: e.target.value,
+                      appUrl: e.target.value,
+                      frontendUrl: e.target.value
+                    }
+                  })
+                }
+                placeholder="https://yourstore.in"
+                className="w-full h-10 px-3.5 rounded-xl border border-[#E2E8F0] bg-white font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F1028] mb-1">Admin Panel URL</label>
+              <input
+                type="text"
+                value={domCfg.adminPanelUrl || ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    domainSettings: { ...domCfg, adminPanelUrl: e.target.value }
+                  })
+                }
+                placeholder={`https://yourstore.in${ADMIN_BASE_PATH}`}
+                className="w-full h-10 px-3.5 rounded-xl border border-[#E2E8F0] bg-white font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F1028] mb-1">Backend API URL (API_URL)</label>
+              <input
+                type="text"
+                value={domCfg.apiUrl || ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    domainSettings: { ...domCfg, apiUrl: e.target.value }
+                  })
+                }
+                placeholder="https://yourstore.in/api"
+                className="w-full h-10 px-3.5 rounded-xl border border-[#E2E8F0] bg-white font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F1028] mb-1">CORS Allowed Origins (CORS_ORIGIN)</label>
+              <input
+                type="text"
+                value={domCfg.corsOrigin || ''}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    domainSettings: { ...domCfg, corsOrigin: e.target.value }
+                  })
+                }
+                placeholder="https://yourstore.in"
+                className="w-full h-10 px-3.5 rounded-xl border border-[#E2E8F0] bg-white font-mono"
+              />
+              <p className="text-[11px] text-[#64748B] mt-1">
+                Active immediately on the backend CORS middleware when you click Save Domain Settings (comma-separated for multiple origins).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = {
+                    ...settings,
+                    domain: domCfg.primaryDomain || settings.domain,
+                    domainSettings: {
+                      ...domCfg,
+                      appUrl: domCfg.websiteUrl,
+                      frontendUrl: domCfg.websiteUrl
+                    }
+                  };
+                  setSettings(next);
+                  await saveSettings(next);
+                }}
+                className="h-10 px-4 rounded-xl bg-[#6812F0] hover:bg-[#570FD0] text-white font-semibold flex items-center gap-1.5"
+              >
+                <Save className="w-4 h-4" /> Save Domain Settings
+              </button>
+              <button
+                type="button"
+                disabled={verifyingDomain}
+                onClick={async () => {
+                  setVerifyingDomain(true);
+                  try {
+                    const res = await apiFetch<{ connectionStatus: any; settings: Record<string, any> }>(
+                      '/api/admin/domain/verify',
+                      {
+                        method: 'POST',
+                        body: JSON.stringify(domCfg)
+                      }
+                    );
+                    if (res.settings) setSettings(res.settings);
+                  } finally {
+                    setVerifyingDomain(false);
+                  }
+                }}
+                className="h-10 px-4 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F8F9FC] font-semibold flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${verifyingDomain ? 'animate-spin' : ''}`} />
+                {verifyingDomain ? 'Checking DNS & SSL...' : 'Verify Connection'}
+              </button>
+            </div>
+          </div>
+
+          {/* Connection Status + Live .env Preview */}
+          <div className="space-y-5">
+            <div className="fk-card p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F1028]">Connection Status</h3>
+                {domConn.checkedAt && (
+                  <span className="text-[11px] text-[#64748B]">
+                    Checked: {new Date(domConn.checkedAt).toLocaleString('en-IN')}
+                  </span>
+                )}
+              </div>
+
+              <div className="divide-y divide-[#E2E8F0]">
+                {[
+                  { label: 'Domain', val: domConn.domain || 'Not verified' },
+                  { label: 'DNS Records', val: domConn.dnsRecords || 'Not verified' },
+                  { label: 'SSL Certificate', val: domConn.sslCertificate || 'Not verified' },
+                  { label: 'Hosting', val: domConn.hosting || 'Not verified' }
+                ].map((row) => {
+                  const isOk = String(row.val).toLowerCase().startsWith('verified');
+                  return (
+                    <div key={row.label} className="py-3 flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0F1028]">{row.label}</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full font-bold ${
+                          isOk ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-[#64748B]'
+                        }`}
+                      >
+                        {row.val}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="fk-card p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F1028]">Live Environment Configuration Preview</h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const envTxt = `APP_URL=${domCfg.websiteUrl || ''}\nFRONTEND_URL=${domCfg.websiteUrl || ''}\nAPI_URL=${domCfg.apiUrl || ''}\nCORS_ORIGIN=${domCfg.corsOrigin || ''}`;
+                    navigator.clipboard?.writeText(envTxt).catch(() => {});
+                    emitAdminChangePopup('Domain Environment Config Copied');
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white font-semibold"
+                >
+                  Copy Config
+                </button>
+              </div>
+              <pre className="p-3 rounded-xl bg-[#0F1130] text-purple-100 font-mono text-[11px] overflow-x-auto leading-relaxed">
+{`APP_URL=${domCfg.websiteUrl || 'https://yourstore.in'}
+FRONTEND_URL=${domCfg.websiteUrl || 'https://yourstore.in'}
+API_URL=${domCfg.apiUrl || 'https://yourstore.in/api'}
+CORS_ORIGIN=${domCfg.corsOrigin || 'https://yourstore.in'}`}
+              </pre>
+            </div>
+          </div>
         </div>
       )}
 

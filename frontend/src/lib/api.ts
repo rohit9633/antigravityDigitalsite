@@ -168,6 +168,9 @@ function buildAdminChangeLabel(
       detail: `${Number(resData.brokenCount || 0)} broken / ${Number(resData.totalChecked || 0)} checked`
     };
   }
+  if (url.includes('/api/admin/domain/verify')) {
+    return { title: 'Domain Connection Checked', detail: 'DNS, SSL & Hosting status updated' };
+  }
   if (url.includes('/api/admin/settings')) {
     return { title: `Settings Saved: ${String(reqBody.storeName || 'Store Settings')}`, detail: '' };
   }
