@@ -35,6 +35,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
+import { ADMIN_LOGIN_PATH } from '../adminConfig';
 
 interface CustomSocialLink {
   id: string;
@@ -1325,7 +1326,7 @@ export function SettingsPage() {
                 type="button"
                 onClick={async () => {
                   await apiFetch('/api/auth/logout-all', { method: 'POST' });
-                  window.location.href = '/admin/login';
+                  window.location.href = ADMIN_LOGIN_PATH;
                 }}
                 className="px-3 py-1 rounded-lg bg-red-50 text-red-600 font-semibold hover:bg-red-100"
               >
@@ -1520,7 +1521,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={() => {
                     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                      new Notification('Framekit Admin Alert', {
+                      new Notification('Admin Royal Alert', {
                         body: notifCfg.customNotificationMessage || 'New order alert preview!'
                       });
                       emitAdminChangePopup('Browser Push Alert Sent');
@@ -2164,7 +2165,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={async () => {
                     await apiFetch('/api/auth/logout-all', { method: 'POST' });
-                    window.location.href = '/admin/login';
+                    window.location.href = ADMIN_LOGIN_PATH;
                   }}
                   className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-semibold"
                 >
@@ -2253,7 +2254,7 @@ export function SettingsPage() {
                     type="button"
                     onClick={() =>
                       exportToCsv(
-                        'framekit-security-audit.csv',
+                        'admin-royal-security-audit.csv',
                         (securityOverview?.auditLogs || []).map((a: any) => ({
                           Action: a.action,
                           Actor: a.actor_email,
@@ -2347,7 +2348,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={() =>
                     exportToCsv(
-                      'framekit-health-report.csv',
+                      'admin-royal-health-report.csv',
                       (healthReport?.components || []).map((c: any) => ({
                         No: c.no,
                         Component: c.component,
@@ -2366,7 +2367,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={() =>
                     exportToExcel(
-                      'framekit-health-report.xls',
+                      'admin-royal-health-report.xls',
                       (healthReport?.components || []).map((c: any) => ({
                         No: c.no,
                         Component: c.component,
@@ -2385,7 +2386,7 @@ export function SettingsPage() {
                   type="button"
                   onClick={() =>
                     exportToPrintPdf(
-                      'Framekit Website Health Report',
+                      'Admin Royal Website Health Report',
                       (healthReport?.components || []).map((c: any) => ({
                         No: c.no,
                         Component: c.component,

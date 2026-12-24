@@ -98,7 +98,7 @@ export function ProductsPage() {
             type="button"
             onClick={() =>
               exportToCsv(
-                'framekit-products.csv',
+                'admin-royal-products.csv',
                 products.map((p) => ({
                   ID: p.id,
                   Name: p.name,

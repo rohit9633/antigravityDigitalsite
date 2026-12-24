@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { apiFetch } from '../../lib/api';
 import { FramekitLogo } from '../components/AdminLayout';
+import { ADMIN_BRAND_NAME, adminRoute } from '../adminConfig';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -20,8 +21,9 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    document.title = `${ADMIN_BRAND_NAME} — Login`;
     if (admin) {
-      navigate('/admin/dashboard', { replace: true });
+      navigate(adminRoute('dashboard'), { replace: true });
       return;
     }
     apiFetch<{ needsOwnerSetup: boolean; ownerEmail: string }>('/api/auth/bootstrap-status')
@@ -54,7 +56,7 @@ export function LoginPage() {
           body: JSON.stringify({ email, name, password })
         });
         await refreshAuth();
-        navigate('/admin/dashboard', { replace: true });
+        navigate(adminRoute('dashboard'), { replace: true });
         return;
       }
 
@@ -68,7 +70,7 @@ export function LoginPage() {
         return;
       }
       await refreshAuth();
-      navigate('/admin/dashboard', { replace: true });
+      navigate(adminRoute('dashboard'), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
@@ -89,12 +91,12 @@ export function LoginPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-[#0F1028]">
-              {needsSetup ? 'Initial Owner Setup' : 'Admin Panel Login'}
+              {needsSetup ? 'Initial Owner Setup' : `${ADMIN_BRAND_NAME} Login`}
             </h1>
             <p className="text-xs text-[#64748B]">
               {needsSetup
-                ? 'Set your private owner password for Framekit (no hardcoded default password).'
-                : 'Sign in with your authorized Framekit owner or staff credentials.'}
+                ? `Set your private owner password for ${ADMIN_BRAND_NAME} (no hardcoded default password).`
+                : `Sign in with your authorized ${ADMIN_BRAND_NAME} owner or staff credentials.`}
             </p>
           </div>
         </div>

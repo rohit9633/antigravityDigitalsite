@@ -27,6 +27,7 @@ import type { ButtonConfig, ThemeDefinition } from '../../../../shared/types';
 import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { exportToCsv, exportToExcel, exportToPrintPdf } from '../../lib/exportUtils';
 import { CustomSelect } from '../components/CustomSelect';
+import { adminRoute } from '../adminConfig';
 
 interface ChartPoint {
   label: string;
@@ -435,19 +436,19 @@ export function DashboardPage() {
 
               <div className="flex items-center gap-1.5 text-xs">
                 <button
-                  onClick={() => exportToCsv('framekit-sales-report.csv', exportRows)}
+                  onClick={() => exportToCsv('admin-royal-sales-report.csv', exportRows)}
                   className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8F9FC] text-[#0F1028] font-medium flex items-center gap-1"
                 >
                   <Download className="w-3.5 h-3.5" /> CSV
                 </button>
                 <button
-                  onClick={() => exportToExcel('framekit-sales-report.xls', exportRows)}
+                  onClick={() => exportToExcel('admin-royal-sales-report.xls', exportRows)}
                   className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8F9FC] text-[#0F1028] font-medium"
                 >
                   Excel
                 </button>
                 <button
-                  onClick={() => exportToPrintPdf('Framekit Sales Report', exportRows)}
+                  onClick={() => exportToPrintPdf('Admin Royal Sales Report', exportRows)}
                   className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8F9FC] text-[#0F1028] font-medium"
                 >
                   PDF
@@ -569,7 +570,7 @@ export function DashboardPage() {
                 <p className="text-xs text-[#64748B] mt-0.5">Choose, upload, or manage your store theme.</p>
               </div>
               <button
-                onClick={() => navigate('/admin/themes')}
+                onClick={() => navigate(adminRoute('themes'))}
                 className="h-9 px-3.5 rounded-xl border border-[#8543F8]/40 text-[#6722DD] hover:bg-[#8543F8]/5 text-[13px] font-semibold flex items-center gap-2 transition"
               >
                 <Upload className="w-4 h-4" />
@@ -636,14 +637,14 @@ export function DashboardPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => navigate('/admin/settings?tab=health')}
+                onClick={() => navigate(adminRoute('settings?tab=health'))}
                 className="h-9 px-3.5 rounded-xl bg-[#6722DD] hover:bg-[#5A1BC8] text-white text-xs font-semibold"
               >
                 Open Health Monitor (30)
               </button>
               <button
                 type="button"
-                onClick={() => navigate('/admin/settings?tab=security')}
+                onClick={() => navigate(adminRoute('settings?tab=security'))}
                 className="h-9 px-3.5 rounded-xl border border-[#E2E8F0] hover:bg-[#F8F9FC] text-[#0F1028] text-xs font-semibold"
               >
                 Security Settings (20)

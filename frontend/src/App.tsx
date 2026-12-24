@@ -1,7 +1,8 @@
-import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { AdminLayout } from './admin/components/AdminLayout';
+import { ADMIN_BASE_PATH, ADMIN_LOGIN_PATH, adminRoute } from './admin/adminConfig';
 import { StorefrontApp } from './storefront/StorefrontApp';
 import { DownloadAccessPage, PaymentStatusPage, ThankYouPage } from './storefront/StatusPages';
 import { StaticLegalPage } from './storefront/StaticPages';
@@ -34,27 +35,15 @@ function ProtectedAdmin({ children }: { children: React.ReactNode }) {
     );
   }
   if (!admin) {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to={ADMIN_LOGIN_PATH} replace />;
   }
   return <AdminLayout>{children}</AdminLayout>;
-}
-
-function HashAdminRedirector() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (location.hash === '#admin' || location.hash === '#/admin') {
-      navigate('/admin/dashboard', { replace: true });
-    }
-  }, [location.hash, navigate]);
-  return null;
 }
 
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <HashAdminRedirector />
         <Suspense
           fallback={
             <div className="min-h-screen flex items-center justify-center text-sm text-[#64748B]">Loading...</div>
@@ -83,25 +72,25 @@ export function App() {
             <Route path="/payment-cancelled" element={<PaymentStatusPage status="cancelled" />} />
             <Route path="/download/:token" element={<DownloadAccessPage />} />
 
-            {/* Admin Auth & 16 Protected Modules */}
-            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-            <Route path="/admin/login" element={<LoginPage />} />
-            <Route path="/admin/dashboard" element={<ProtectedAdmin><DashboardPage /></ProtectedAdmin>} />
-            <Route path="/admin/website-builder" element={<ProtectedAdmin><WebsiteBuilderPage /></ProtectedAdmin>} />
-            <Route path="/admin/themes" element={<ProtectedAdmin><ThemesPage /></ProtectedAdmin>} />
-            <Route path="/admin/products" element={<ProtectedAdmin><ProductsPage /></ProtectedAdmin>} />
-            <Route path="/admin/buttons" element={<ProtectedAdmin><ButtonManagerPage /></ProtectedAdmin>} />
-            <Route path="/admin/payments" element={<ProtectedAdmin><PaymentsPage /></ProtectedAdmin>} />
-            <Route path="/admin/delivery" element={<ProtectedAdmin><DeliveryPage /></ProtectedAdmin>} />
-            <Route path="/admin/orders" element={<ProtectedAdmin><OrdersPage /></ProtectedAdmin>} />
-            <Route path="/admin/customers" element={<ProtectedAdmin><CustomersPage /></ProtectedAdmin>} />
-            <Route path="/admin/reviews" element={<ProtectedAdmin><ReviewsPage /></ProtectedAdmin>} />
-            <Route path="/admin/sales-popups" element={<ProtectedAdmin><SalesPopupsPage /></ProtectedAdmin>} />
-            <Route path="/admin/offers" element={<ProtectedAdmin><OffersPage /></ProtectedAdmin>} />
-            <Route path="/admin/marketing" element={<ProtectedAdmin><MarketingPage /></ProtectedAdmin>} />
-            <Route path="/admin/media" element={<ProtectedAdmin><MediaLibraryPage /></ProtectedAdmin>} />
-            <Route path="/admin/pages" element={<ProtectedAdmin><PagesSeoPage /></ProtectedAdmin>} />
-            <Route path="/admin/settings" element={<ProtectedAdmin><SettingsPage /></ProtectedAdmin>} />
+            {/* Admin Royal Auth & 16 Protected Modules */}
+            <Route path={ADMIN_BASE_PATH} element={<LoginPage />} />
+            <Route path={adminRoute('login')} element={<Navigate to={ADMIN_LOGIN_PATH} replace />} />
+            <Route path={adminRoute('dashboard')} element={<ProtectedAdmin><DashboardPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('website-builder')} element={<ProtectedAdmin><WebsiteBuilderPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('themes')} element={<ProtectedAdmin><ThemesPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('products')} element={<ProtectedAdmin><ProductsPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('buttons')} element={<ProtectedAdmin><ButtonManagerPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('payments')} element={<ProtectedAdmin><PaymentsPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('delivery')} element={<ProtectedAdmin><DeliveryPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('orders')} element={<ProtectedAdmin><OrdersPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('customers')} element={<ProtectedAdmin><CustomersPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('reviews')} element={<ProtectedAdmin><ReviewsPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('sales-popups')} element={<ProtectedAdmin><SalesPopupsPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('offers')} element={<ProtectedAdmin><OffersPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('marketing')} element={<ProtectedAdmin><MarketingPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('media')} element={<ProtectedAdmin><MediaLibraryPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('pages')} element={<ProtectedAdmin><PagesSeoPage /></ProtectedAdmin>} />
+            <Route path={adminRoute('settings')} element={<ProtectedAdmin><SettingsPage /></ProtectedAdmin>} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

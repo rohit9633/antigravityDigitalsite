@@ -47,7 +47,7 @@ export function OrdersPage() {
     if (!win) return;
     win.document.write(`<!DOCTYPE html><html><head><title>Invoice ${o.order_number}</title>
     <style>body{font-family:Inter,sans-serif;padding:32px;color:#0F1028}.box{border:1px solid #E2E8F0;border-radius:12px;padding:24px}</style>
-    </head><body><div class="box"><h2>Framekit Tax Invoice</h2><p><strong>Order:</strong> ${o.order_number}</p>
+    </head><body><div class="box"><h2>Admin Royal Tax Invoice</h2><p><strong>Order:</strong> ${o.order_number}</p>
     <p><strong>Date:</strong> ${new Date(o.created_at).toLocaleString()}</p>
     <p><strong>Customer:</strong> ${o.customer_name} (${o.customer_email})</p><hr/>
     <p><strong>Product:</strong> ${o.product_name}</p>
@@ -91,14 +91,14 @@ export function OrdersPage() {
         <div className="flex items-center gap-2 text-xs">
           <button
             type="button"
-            onClick={() => exportToCsv('framekit-orders.csv', exportRows)}
+            onClick={() => exportToCsv('admin-royal-orders.csv', exportRows)}
             className="h-9 px-3 rounded-xl border border-[#E2E8F0] bg-white font-semibold flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" /> CSV
           </button>
           <button
             type="button"
-            onClick={() => exportToExcel('framekit-orders.xls', exportRows)}
+            onClick={() => exportToExcel('admin-royal-orders.xls', exportRows)}
             className="h-9 px-3 rounded-xl border border-[#E2E8F0] bg-white font-semibold"
           >
             Excel

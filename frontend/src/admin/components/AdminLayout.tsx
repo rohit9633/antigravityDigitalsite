@@ -33,35 +33,34 @@ import {
 } from 'lucide-react';
 import { useAuth, type AuthAdmin } from '../../contexts/AuthContext';
 import { apiFetch, emitAdminChangePopup } from '../../lib/api';
+import { ADMIN_BRAND_NAME, ADMIN_LOGIN_PATH, adminRoute } from '../adminConfig';
 
 export const ADMIN_MENUS = [
-  { label: 'Dashboard', path: '/admin/dashboard', icon: Home },
-  { label: 'Website Builder', path: '/admin/website-builder', icon: Monitor },
-  { label: 'Themes', path: '/admin/themes', icon: Layers },
-  { label: 'Products', path: '/admin/products', icon: Package },
-  { label: 'Button Manager', path: '/admin/buttons', icon: MousePointerClick },
-  { label: 'Payments', path: '/admin/payments', icon: CreditCard },
-  { label: 'Delivery', path: '/admin/delivery', icon: Truck },
-  { label: 'Orders', path: '/admin/orders', icon: ShoppingBag },
-  { label: 'Customers', path: '/admin/customers', icon: Users },
-  { label: 'Reviews', path: '/admin/reviews', icon: Star },
-  { label: 'Sales Popups', path: '/admin/sales-popups', icon: Megaphone },
-  { label: 'Offers', path: '/admin/offers', icon: Tag },
-  { label: 'Marketing', path: '/admin/marketing', icon: TrendingUp },
-  { label: 'Media Library', path: '/admin/media', icon: Image },
-  { label: 'Pages', path: '/admin/pages', icon: FileText },
-  { label: 'Settings', path: '/admin/settings', icon: Settings }
+  { label: 'Dashboard', path: adminRoute('dashboard'), icon: Home },
+  { label: 'Website Builder', path: adminRoute('website-builder'), icon: Monitor },
+  { label: 'Themes', path: adminRoute('themes'), icon: Layers },
+  { label: 'Products', path: adminRoute('products'), icon: Package },
+  { label: 'Button Manager', path: adminRoute('buttons'), icon: MousePointerClick },
+  { label: 'Payments', path: adminRoute('payments'), icon: CreditCard },
+  { label: 'Delivery', path: adminRoute('delivery'), icon: Truck },
+  { label: 'Orders', path: adminRoute('orders'), icon: ShoppingBag },
+  { label: 'Customers', path: adminRoute('customers'), icon: Users },
+  { label: 'Reviews', path: adminRoute('reviews'), icon: Star },
+  { label: 'Sales Popups', path: adminRoute('sales-popups'), icon: Megaphone },
+  { label: 'Offers', path: adminRoute('offers'), icon: Tag },
+  { label: 'Marketing', path: adminRoute('marketing'), icon: TrendingUp },
+  { label: 'Media Library', path: adminRoute('media'), icon: Image },
+  { label: 'Pages', path: adminRoute('pages'), icon: FileText },
+  { label: 'Settings', path: adminRoute('settings'), icon: Settings }
 ] as const;
 
 export function FramekitLogo({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <div className="flex items-center gap-2.5 select-none">
       <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-gradient-to-br from-[#9D6BFF] via-[#7C3AED] to-[#5B21B6] shadow-md shrink-0">
-        <svg viewBox="0 0 24 24" className="w-5 h-5 text-white fill-current" aria-hidden="true">
-          <path d="M6 4h12l-2 4H10v3h6l-1.8 4H10v5H6V4z" />
-        </svg>
+        <span className="text-white font-extrabold text-xs tracking-tight">AR</span>
       </div>
-      {!collapsed && <span className="text-[19px] font-bold tracking-tight text-white">Framekit</span>}
+      {!collapsed && <span className="text-[19px] font-bold tracking-tight text-white">{ADMIN_BRAND_NAME}</span>}
     </div>
   );
 }
@@ -264,6 +263,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
 
   useEffect(() => {
     setMobileOpen(false);
+    document.title = `${ADMIN_BRAND_NAME} — Control Panel`;
   }, [location.pathname]);
 
   useEffect(() => {
@@ -331,7 +331,7 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!onSearchChange && localSearch.trim()) {
-      navigate(`/admin/orders?q=${encodeURIComponent(localSearch.trim())}`);
+      navigate(adminRoute(`orders?q=${encodeURIComponent(localSearch.trim())}`));
     }
   };
 
@@ -375,11 +375,11 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
           onToggleProfileMenu={() => setProfileMenuOpen((v) => !v)}
           onGoSettings={() => {
             setProfileMenuOpen(false);
-            navigate('/admin/settings');
+            navigate(adminRoute('settings'));
           }}
           onLogout={async () => {
             await logout();
-            navigate('/admin/login');
+            navigate(ADMIN_LOGIN_PATH);
           }}
         />
       </aside>
@@ -401,11 +401,11 @@ export function AdminLayout({ children, searchQuery = '', onSearchChange, hideSe
               onGoSettings={() => {
                 setProfileMenuOpen(false);
                 setMobileOpen(false);
-                navigate('/admin/settings');
+                navigate(adminRoute('settings'));
               }}
               onLogout={async () => {
                 await logout();
-                navigate('/admin/login');
+                navigate(ADMIN_LOGIN_PATH);
               }}
             />
           </aside>

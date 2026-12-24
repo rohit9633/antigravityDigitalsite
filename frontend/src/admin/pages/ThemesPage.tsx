@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { ThemeDefinition } from '../../../../shared/types';
 import { apiFetch } from '../../lib/api';
+import { adminRoute } from '../adminConfig';
 
 interface ParsedThemeReport {
   themeId: string;
@@ -442,7 +443,7 @@ export function ThemesPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate(`/admin/website-builder?theme=${encodeURIComponent(theme.id)}`)}
+                    onClick={() => navigate(adminRoute(`website-builder?theme=${encodeURIComponent(theme.id)}`))}
                     className="h-9 px-3 rounded-xl border border-[#8543F8]/40 bg-[#FAF8FF] hover:bg-[#F3EDFF] text-[#6722DD] text-xs font-semibold flex items-center gap-1"
                     title="Edit full page in Elementor Website Builder"
                   >

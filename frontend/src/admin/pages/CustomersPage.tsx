@@ -55,7 +55,7 @@ export function CustomersPage() {
           type="button"
           onClick={() =>
             exportToCsv(
-              'framekit-customers.csv',
+              'admin-royal-customers.csv',
               filtered.map((c) => ({
                 Name: c.name,
                 Email: c.email,
