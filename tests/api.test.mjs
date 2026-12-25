@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -563,4 +564,84 @@ test('14. Domain Settings (APP_URL, FRONTEND_URL, API_URL, CORS_ORIGIN) & Live D
   assert.equal(verifyDom.status, 200);
   assert.equal(verifyDom.data.connectionStatus.dnsRecords, 'Not verified');
   assert.equal(verifyDom.data.connectionStatus.sslCertificate, 'Not verified');
+});
+
+test('15. Public store hides internal admin/security settings & masks order download_token on order_number lookup', async () => {
+  const pubStore = await req('/api/public/store');
+  assert.equal(pubStore.status, 200);
+  assert.equal(pubStore.data.settings.security, undefined);
+  assert.equal(pubStore.data.settings.notifications, undefined);
+  assert.equal(pubStore.data.settings.communication, undefined);
+  assert.equal(pubStore.data.settings.domainSettings?.adminPanelUrl, undefined);
+
+  const { db } = await import('../backend/dist/backend/src/db/sqlite.js');
+  const now = new Date().toISOString();
+  const orderId = 'ord-sec-test-15';
+  const orderNumber = 'FK-20261225-9915';
+  const secretToken = 'dl_secret_test_token_15_xyz';
+
+  db.prepare(
+    `INSERT OR REPLACE INTO orders
+      (id, order_number, product_id, product_name, customer_name, customer_email, customer_phone, amount, currency, gateway, gateway_order_id, gateway_payment_id, status, delivery_status, download_token, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    orderId,
+    orderNumber,
+    'prod-youtube-mastery',
+    'YouTube Creator Mastery Course',
+    'Test Buyer',
+    'buyer@example.com',
+    '9999999999',
+    99,
+    'INR',
+    'razorpay',
+    'gw_ord_15',
+    'gw_pay_15',
+    'paid',
+    'delivered',
+    secretToken,
+    now,
+    now
+  );
+
+  // Lookup by guessable order_number must mask download_token
+  const byOrderNum = await req(`/api/public/order-status/${orderNumber}`);
+  assert.equal(byOrderNum.status, 200);
+  assert.equal(byOrderNum.data.order.order_number, orderNumber);
+  assert.equal(byOrderNum.data.order.download_token, '');
+
+  // Lookup by secret download_token preserves download_token for legitimate Thank You link
+  const byToken = await req(`/api/public/order-status/${secretToken}`);
+  assert.equal(byToken.status, 200);
+  assert.equal(byToken.data.order.download_token, secretToken);
+});
+
+test('16. Admin emergency recovery CLI updates password, revokes old sessions, and allows login', async () => {
+  const out = execFileSync(
+    process.execPath,
+    [
+      'scripts/recover-admin.mjs',
+      `--data-dir=${tempDataDir}`,
+      '--email=rohtjan4@gmail.com',
+      '--password=RecoveredStrongPassword!2026',
+      '--reset-2fa'
+    ],
+    { encoding: 'utf8' }
+  );
+  assert.ok(out.includes('Admin account recovery completed successfully'));
+
+  // Old session must be revoked after recovery
+  const oldSessionCheck = await req('/api/auth/me');
+  assert.equal(oldSessionCheck.status, 401);
+
+  // Login with newly recovered password must succeed
+  const loginRes = await req('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: 'rohtjan4@gmail.com',
+      password: 'RecoveredStrongPassword!2026'
+    })
+  });
+  assert.equal(loginRes.status, 200);
+  assert.equal(loginRes.data.admin.email, 'rohtjan4@gmail.com');
 });

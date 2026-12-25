@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
+import { rateLimit } from '../security/auth.js';
 import type {
   ButtonConfig,
   OfferCoupon,
@@ -68,6 +69,27 @@ publicRouter.get('/store', (req, res) => {
     .prepare("SELECT product_name, customer_name, amount, created_at FROM orders WHERE status = 'paid' ORDER BY created_at DESC LIMIT 6")
     .all() as Array<{ product_name: string; customer_name: string; amount: number; created_at: string }>;
 
+  // Strip internal/admin-only settings before exposing storefront payload publicly
+  const rawSettings = (settings || {}) as Record<string, any>;
+  const {
+    security: _sec,
+    notifications: _notif,
+    communication: _comm,
+    healthMonitor: _hm,
+    ...restSettings
+  } = rawSettings;
+  const publicSettings = {
+    ...restSettings,
+    domainSettings: rawSettings.domainSettings
+      ? {
+          primaryDomain: rawSettings.domainSettings.primaryDomain || '',
+          websiteUrl: rawSettings.domainSettings.websiteUrl || '',
+          appUrl: rawSettings.domainSettings.appUrl || '',
+          frontendUrl: rawSettings.domainSettings.frontendUrl || ''
+        }
+      : undefined
+  };
+
   res.json({
     page: published,
     theme: activeTheme,
@@ -83,7 +105,7 @@ publicRouter.get('/store', (req, res) => {
       createdAt: s.created_at
     })),
     offers,
-    settings,
+    settings: publicSettings,
     marketing: {
       metaPixel: (marketing as Record<string, { enabled?: boolean; pixelId?: string }>)?.metaPixel,
       googleAnalytics: (marketing as Record<string, { enabled?: boolean; measurementId?: string }>)?.googleAnalytics,
@@ -126,7 +148,7 @@ publicRouter.post('/validate-coupon', (req, res) => {
   res.json(result);
 });
 
-publicRouter.post('/track', (req, res) => {
+publicRouter.post('/track', rateLimit('public_track', 60, 60 * 1000), (req, res) => {
   const { eventName, pageSlug, productId, buttonId, source, device, amount, sessionId } = req.body || {};
   if (!eventName) {
     res.status(400).json({ error: 'eventName required' });
@@ -164,7 +186,7 @@ publicRouter.post('/track', (req, res) => {
 });
 
 // Public Thank You / Order Status Verification Lookup
-publicRouter.get('/order-status/:tokenOrOrder', (req, res) => {
+publicRouter.get('/order-status/:tokenOrOrder', rateLimit('public_order_status', 30, 5 * 60 * 1000), (req, res) => {
   const key = req.params.tokenOrOrder;
   const order = db
     .prepare(
@@ -177,10 +199,15 @@ publicRouter.get('/order-status/:tokenOrOrder', (req, res) => {
     res.status(404).json({ error: 'Order not found' });
     return;
   }
+  const lookedUpBySecretToken =
+    (typeof order.download_token === 'string' && order.download_token.length > 0 && key === order.download_token) ||
+    key === order.id;
+  const safeOrder = lookedUpBySecretToken ? order : { ...order, download_token: '' };
+
   const product = getDoc<ProductItem>('products', String(order.product_id));
   const settings = getDoc<Record<string, unknown>>('websiteSettings', 'general');
   res.json({
-    order,
+    order: safeOrder,
     product: product ? { id: product.id, name: product.name, thumbnailUrl: product.thumbnailUrl, sellingPrice: product.sellingPrice } : null,
     thankYouConfig: (settings as Record<string, unknown>)?.thankYouPage || {}
   });

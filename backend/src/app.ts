@@ -80,9 +80,14 @@ export function createApp() {
   app.use('/api/admin', adminRouter);
   app.use('/api/payments', paymentsRouter);
 
-  // Serve built frontend in production if present
-  const distDir = path.join(ROOT_DIR, 'frontend', 'dist');
-  if (fs.existsSync(distDir)) {
+  // Serve built frontend in production if present (supports tsx dev and compiled backend/dist)
+  const distDir =
+    [
+      path.resolve(ROOT_DIR, 'frontend', 'dist'),
+      path.resolve(ROOT_DIR, '..', 'frontend', 'dist'),
+      path.resolve(ROOT_DIR, '..', '..', 'frontend', 'dist')
+    ].find((candidate) => fs.existsSync(path.join(candidate, 'index.html'))) || '';
+  if (distDir && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/media/')) {

@@ -17,6 +17,7 @@ export function LoginPage() {
   const [totpCode, setTotpCode] = useState('');
   const [requires2FA, setRequires2FA] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showRecoveryHelp, setShowRecoveryHelp] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -179,17 +180,21 @@ export function LoginPage() {
 
           {requires2FA && (
             <div>
-              <label className="block text-xs font-semibold text-[#0F1028] mb-1.5">Two-Factor Code (6 digits)</label>
+              <label className="block text-xs font-semibold text-[#0F1028] mb-1.5">
+                Two-Factor Code (6 digits) or Recovery Code
+              </label>
               <input
                 type="text"
-                inputMode="numeric"
-                maxLength={6}
+                maxLength={24}
                 required
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
-                placeholder="123456"
+                placeholder="123456 or FK-XXXX-XXXX"
                 className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] text-sm tracking-widest text-center font-semibold focus:outline-none focus:border-[#8543F8]"
               />
+              <p className="mt-1.5 text-[11px] text-[#64748B]">
+                Authenticator app lost? Enter one of your saved <span className="font-mono font-semibold">FK-XXXX-XXXX</span> recovery codes.
+              </p>
             </div>
           )}
 
@@ -208,12 +213,37 @@ export function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-5 pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
-          <span>Protected Owner Access</span>
+        <div className="mt-5 pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+          <button
+            type="button"
+            onClick={() => setShowRecoveryHelp((v) => !v)}
+            className="text-[#6722DD] font-medium hover:underline"
+          >
+            {showRecoveryHelp ? 'Hide Recovery Guide' : 'Forgot Password / Locked Out?'}
+          </button>
           <a href="/" className="text-[#6722DD] font-medium hover:underline">
             ← Back to Public Store
           </a>
         </div>
+
+        {showRecoveryHelp && (
+          <div className="mt-3 p-3.5 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0] text-xs text-[#334155] space-y-2">
+            <p className="font-semibold text-[#0F1028]">Admin Account Recovery Steps:</p>
+            <ul className="list-disc pl-4 space-y-1 leading-relaxed">
+              <li>
+                <strong>Too many wrong attempts (429 / Locked):</strong> Wait 15 minutes before trying again (or restart the backend server in local mode).
+              </li>
+              <li>
+                <strong>Lost 2FA / Authenticator app:</strong> Enter any saved <code className="px-1 py-0.5 bg-white rounded border">FK-XXXX-XXXX</code> backup recovery code in the 2FA box.
+              </li>
+              <li>
+                <strong>Forgot Email / Password (Server CLI):</strong> Run{' '}
+                <code className="px-1.5 py-0.5 bg-white rounded border font-mono text-[11px]">npm run recover-admin</code>{' '}
+                in your project terminal / hosting SSH to view your registered owner email, set a new password, or reset 2FA safely.
+              </li>
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

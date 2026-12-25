@@ -104,8 +104,14 @@ export async function runWebsiteHealthScan(options?: {
   const findPage = (slug: string) =>
     pages.find((p) => p.slug === slug || p.slug === `/${slug}` || p.id === slug);
 
-  // Check built frontend CSS & JS assets if present
-  const frontendDistAssets = path.resolve(ROOT_DIR, '..', 'frontend', 'dist', 'assets');
+  // Check built frontend CSS & JS assets if present (supports tsx dev and compiled backend/dist)
+  const frontendDistAssets =
+    [
+      path.resolve(ROOT_DIR, 'frontend', 'dist', 'assets'),
+      path.resolve(ROOT_DIR, '..', 'frontend', 'dist', 'assets'),
+      path.resolve(ROOT_DIR, '..', '..', 'frontend', 'dist', 'assets')
+    ].find((candidate) => fs.existsSync(candidate)) ||
+    path.resolve(ROOT_DIR, '..', 'frontend', 'dist', 'assets');
   const assetFiles = fs.existsSync(frontendDistAssets) ? fs.readdirSync(frontendDistAssets) : [];
   const hasCss = assetFiles.some((f) => f.endsWith('.css'));
   const hasJs = assetFiles.some((f) => f.endsWith('.js'));
