@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { ShoppingBag, X } from 'lucide-react';
 import type {
   ButtonConfig,
@@ -38,9 +38,10 @@ interface StorePayload {
 }
 
 export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
+  const { themeSlug } = useParams();
   const [params] = useSearchParams();
   const preview = params.get('preview') === '1';
-  const themeOverride = params.get('theme') || '';
+  const themeOverride = themeSlug || params.get('theme') || '';
   const pageSlug = forcedSlug || params.get('page') || 'home';
 
   const [store, setStore] = useState<StorePayload | null>(null);
@@ -123,7 +124,7 @@ export function StorefrontApp({ forcedSlug }: { forcedSlug?: string }) {
         }).catch(() => {});
       })
       .catch(() => {});
-  }, [pageSlug, preview]);
+  }, [pageSlug, preview, themeOverride]);
 
   // Timed Sales Popup rotation — slides in from left corner and stays for displayDurationSec
   useEffect(() => {

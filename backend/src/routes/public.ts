@@ -26,21 +26,41 @@ publicRouter.get('/store', (req, res) => {
     ? getDoc<Record<string, unknown>>('websiteDrafts', pageSlug) || getDoc<Record<string, unknown>>('websitePublished', pageSlug)
     : getDoc<Record<string, unknown>>('websitePublished', pageSlug) || getDoc<Record<string, unknown>>('websitePublished', 'home');
 
-  const requestedTheme = typeof req.query.theme === 'string' ? req.query.theme : '';
+  const settings = getDoc<Record<string, unknown>>('websiteSettings', 'general');
+  const themeLiveMode = (settings as Record<string, any>)?.themeLiveMode === 'multiple' ? 'multiple' : 'single';
+  const requestedTheme = typeof req.query.theme === 'string' ? req.query.theme.trim() : '';
   const themes = listDocs<ThemeDefinition>('themes');
+
+  const requestedMatch = requestedTheme
+    ? themes.find((t) => t.id === requestedTheme || (t.customSlug && t.customSlug === requestedTheme))
+    : undefined;
+  const requestedAllowed =
+    requestedMatch &&
+    (previewDraft || requestedMatch.active || (themeLiveMode === 'multiple' && Boolean(requestedMatch.liveEnabled)));
+
   const activeTheme =
-    (requestedTheme ? themes.find((t) => t.id === requestedTheme) : undefined) ||
+    (requestedAllowed ? requestedMatch : undefined) ||
     themes.find((t) => t.id === published?.themeId) ||
     themes.find((t) => t.active) ||
     themes[0];
   const customHtml = activeTheme?.isCustom ? getDoc<{ html: string; css: string; mappings: Record<string, string> }>('themeHtml', activeTheme.id) : null;
+
+  const liveThemes = themes
+    .filter((t) => t.active || (themeLiveMode === 'multiple' && Boolean(t.liveEnabled)))
+    .map((t) => ({
+      id: t.id,
+      name: t.name,
+      slug: t.customSlug || t.id,
+      url: t.active ? '/' : `/t/${t.customSlug || t.id}`,
+      active: t.active,
+      isCustom: t.isCustom
+    }));
 
   const products = listDocs<ProductItem>('products').filter((p) => p.status === 'published');
   const buttons = listDocs<ButtonConfig>('buttons').filter((b) => b.enabled);
   const reviews = listDocs<ReviewItem>('reviews').filter((r) => r.status === 'published');
   const popups = listDocs<SalesPopupConfig>('salesPopups').filter((p) => p.enabled);
   const offers = listDocs<OfferCoupon>('offers').filter((o) => o.active);
-  const settings = getDoc<Record<string, unknown>>('websiteSettings', 'general');
   const marketing = getDoc<Record<string, unknown>>('marketingSettings', 'default');
   const pages = listDocs<{ slug: string; title: string; status: string; type: string; content?: string; seoTitle?: string; metaDescription?: string }>('pages').filter(
     (p) => p.status === 'published'
@@ -93,6 +113,8 @@ publicRouter.get('/store', (req, res) => {
   res.json({
     page: published,
     theme: activeTheme,
+    themeLiveMode,
+    liveThemes,
     customThemeContent: customHtml,
     products,
     buttons,

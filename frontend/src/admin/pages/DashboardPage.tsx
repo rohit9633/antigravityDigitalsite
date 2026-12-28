@@ -73,6 +73,7 @@ interface DashboardResponse {
     gateway: string;
   }>;
   themes: ThemeDefinition[];
+  themeLiveMode?: 'single' | 'multiple';
   primaryBuyButton: ButtonConfig | null;
 }
 
@@ -566,20 +567,35 @@ export function DashboardPage() {
           <div className="fk-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-[17px] font-bold text-[#0F1028]">Theme Manager</h2>
-                <p className="text-xs text-[#64748B] mt-0.5">Choose, upload, or manage your store theme.</p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-[17px] font-bold text-[#0F1028]">Theme Manager</h2>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      data?.themeLiveMode === 'multiple'
+                        ? 'bg-[#22C55E]/15 text-[#16A34A]'
+                        : 'bg-[#F3EDFF] text-[#6722DD]'
+                    }`}
+                  >
+                    {data?.themeLiveMode === 'multiple'
+                      ? `● ${themes.filter((t) => t.active || t.liveEnabled).length} Themes Live`
+                      : 'Single Live Mode'}
+                  </span>
+                </div>
+                <p className="text-xs text-[#64748B] mt-0.5">Choose, upload, or run single/multiple themes live on one domain.</p>
               </div>
               <button
                 onClick={() => navigate(adminRoute('themes'))}
                 className="h-9 px-3.5 rounded-xl border border-[#8543F8]/40 text-[#6722DD] hover:bg-[#8543F8]/5 text-[13px] font-semibold flex items-center gap-2 transition"
               >
                 <Upload className="w-4 h-4" />
-                <span>Upload ZIP</span>
+                <span>Manage / Upload ZIP</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {featuredThemes.map((t, idx) => (
+              {featuredThemes.map((t, idx) => {
+                const isLive = t.active || (data?.themeLiveMode === 'multiple' && Boolean(t.liveEnabled));
+                return (
                 <div
                   key={t.id}
                   onClick={() => handleActivateTheme(t.id)}
@@ -587,12 +603,15 @@ export function DashboardPage() {
                   tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && handleActivateTheme(t.id)}
                   className={`relative rounded-xl p-4 cursor-pointer transition border-2 ${
-                    t.active ? 'border-[#8543F8] bg-[#FAF8FF]' : 'border-[#E2E8F0] hover:border-[#8543F8]/50 bg-white'
+                    isLive
+                      ? 'border-[#22C55E] bg-[#F0FDF4]/60 shadow-[0_4px_16px_rgba(34,197,94,0.14)]'
+                      : 'border-[#E2E8F0] hover:border-[#8543F8]/50 bg-white'
                   }`}
                 >
-                  {t.active && (
-                    <span className="absolute -top-2.5 right-3 px-2.5 py-0.5 rounded-full bg-[#22C55E] text-white text-[11px] font-semibold shadow-xs">
-                      Active
+                  {isLive && (
+                    <span className="absolute -top-2.5 right-3 px-2.5 py-0.5 rounded-full bg-[#22C55E] text-white text-[11px] font-bold shadow-xs inline-flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      {t.active ? 'LIVE' : 'LIVE (/t)'}
                     </span>
                   )}
                   <div className="flex items-center justify-between gap-3">
@@ -603,10 +622,12 @@ export function DashboardPage() {
                       </div>
                       <p className="text-[11px] text-[#64748B] mt-1 line-clamp-2">{t.tagline}</p>
                       <span
-                        className="inline-block mt-3 px-2.5 py-1 rounded-md text-[11px] font-semibold text-white"
-                        style={{ backgroundColor: t.palette.primary }}
+                        className={`inline-block mt-3 px-2.5 py-1 rounded-md text-[11px] font-semibold text-white ${
+                          isLive ? 'bg-[#22C55E]' : ''
+                        }`}
+                        style={isLive ? undefined : { backgroundColor: t.palette.primary }}
                       >
-                        {t.active ? 'Currently Active →' : 'Activate Theme →'}
+                        {t.active ? '✓ Live Now →' : isLive ? '● Live on Domain →' : 'Activate Theme →'}
                       </span>
                     </div>
                     <div
@@ -619,7 +640,8 @@ export function DashboardPage() {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

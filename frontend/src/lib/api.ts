@@ -50,10 +50,20 @@ function buildAdminChangeLabel(
     const rep = resData.report as Record<string, unknown> | undefined;
     return { title: `Theme Uploaded: ${String(rep?.name || 'Custom ZIP')}`, detail: 'Ready to map & activate' };
   }
+  if (url.includes('/api/admin/themes/live-mode')) {
+    const mode = resData.themeLiveMode === 'multiple' ? 'Multiple Themes Live (Same Domain)' : 'Single Theme Live';
+    return { title: `Theme Mode: ${mode}`, detail: 'Storefront live routing updated' };
+  }
+  if (url.includes('/api/admin/themes/live-all')) {
+    return { title: 'All Themes Updated on Domain', detail: 'Multi-theme live status saved' };
+  }
+  if (url.includes('/api/admin/themes/') && url.endsWith('/toggle-live')) {
+    return { title: 'Theme Live Status Updated', detail: 'Same-domain live themes refreshed' };
+  }
   if (url.includes('/api/admin/themes/') && url.endsWith('/activate')) {
     const themes = resData.themes as Array<Record<string, unknown>> | undefined;
     const active = themes?.find((t) => t.active);
-    return { title: `Theme Activated: ${String(active?.name || 'Selected Theme')}`, detail: 'Storefront appearance updated' };
+    return { title: `Live Theme Active: ${String(active?.name || 'Selected Theme')}`, detail: 'Storefront appearance updated' };
   }
   if (url.includes('/api/admin/themes/') && url.endsWith('/mappings')) {
     return { title: 'Theme Mappings Saved', detail: 'Custom element bindings updated' };

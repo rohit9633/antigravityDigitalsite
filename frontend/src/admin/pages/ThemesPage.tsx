@@ -7,19 +7,22 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Globe,
   Layers,
   Pencil,
   Pin,
   PinOff,
+  Radio,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   Wand2,
   X
 } from 'lucide-react';
 import type { ThemeDefinition } from '../../../../shared/types';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, emitAdminChangePopup } from '../../lib/api';
 import { adminRoute } from '../adminConfig';
 
 interface ParsedThemeReport {
@@ -40,9 +43,14 @@ interface ParsedThemeReport {
   mappings: Record<string, string>;
 }
 
-function sortThemesClient(list: ThemeDefinition[]): ThemeDefinition[] {
+function sortThemesClient(list: ThemeDefinition[], mode: 'single' | 'multiple' = 'single'): ThemeDefinition[] {
   return [...list].sort((a, b) => {
     if (a.active !== b.active) return a.active ? -1 : 1;
+    if (mode === 'multiple') {
+      const aLive = Boolean(a.liveEnabled);
+      const bLive = Boolean(b.liveEnabled);
+      if (aLive !== bLive) return aLive ? -1 : 1;
+    }
     if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
     return 0;
   });
@@ -51,6 +59,9 @@ function sortThemesClient(list: ThemeDefinition[]): ThemeDefinition[] {
 export function ThemesPage() {
   const navigate = useNavigate();
   const [themes, setThemes] = useState<ThemeDefinition[]>([]);
+  const [themeLiveMode, setThemeLiveMode] = useState<'single' | 'multiple'>('single');
+  const [domainBase, setDomainBase] = useState('');
+  const [copiedThemeId, setCopiedThemeId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -61,8 +72,11 @@ export function ThemesPage() {
   const [error, setError] = useState('');
 
   const loadThemes = async () => {
-    const res = await apiFetch<{ themes: ThemeDefinition[] }>('/api/admin/themes');
-    setThemes(sortThemesClient(res.themes || []));
+    const res = await apiFetch<{ themes: ThemeDefinition[]; themeLiveMode?: 'single' | 'multiple'; domainBase?: string }>('/api/admin/themes');
+    const mode = res.themeLiveMode === 'multiple' ? 'multiple' : 'single';
+    setThemeLiveMode(mode);
+    setDomainBase(res.domainBase || '');
+    setThemes(sortThemesClient(res.themes || [], mode));
   };
 
   useEffect(() => {
@@ -70,8 +84,61 @@ export function ThemesPage() {
   }, []);
 
   const handleActivate = async (id: string) => {
-    const res = await apiFetch<{ themes: ThemeDefinition[] }>(`/api/admin/themes/${id}/activate`, { method: 'POST' });
-    setThemes(sortThemesClient(res.themes || []));
+    setError('');
+    const res = await apiFetch<{ themes: ThemeDefinition[]; themeLiveMode?: 'single' | 'multiple' }>(`/api/admin/themes/${id}/activate`, {
+      method: 'POST'
+    });
+    const mode = res.themeLiveMode === 'multiple' ? 'multiple' : themeLiveMode;
+    setThemeLiveMode(mode);
+    setThemes(sortThemesClient(res.themes || [], mode));
+  };
+
+  const handleSwitchLiveMode = async (mode: 'single' | 'multiple') => {
+    setError('');
+    const res = await apiFetch<{ themes: ThemeDefinition[]; themeLiveMode: 'single' | 'multiple' }>('/api/admin/themes/live-mode', {
+      method: 'POST',
+      body: JSON.stringify({ mode })
+    });
+    setThemeLiveMode(res.themeLiveMode);
+    setThemes(sortThemesClient(res.themes || [], res.themeLiveMode));
+  };
+
+  const handleToggleThemeLive = async (theme: ThemeDefinition) => {
+    setError('');
+    try {
+      const nextLive = !(theme.active || theme.liveEnabled);
+      const res = await apiFetch<{ themes: ThemeDefinition[]; themeLiveMode: 'single' | 'multiple' }>(
+        `/api/admin/themes/${theme.id}/toggle-live`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ liveEnabled: nextLive })
+        }
+      );
+      setThemeLiveMode(res.themeLiveMode);
+      setThemes(sortThemesClient(res.themes || [], res.themeLiveMode));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to change theme live status');
+    }
+  };
+
+  const handleToggleAllLive = async (live: boolean) => {
+    setError('');
+    const res = await apiFetch<{ themes: ThemeDefinition[]; themeLiveMode: 'single' | 'multiple' }>('/api/admin/themes/live-all', {
+      method: 'POST',
+      body: JSON.stringify({ live })
+    });
+    setThemeLiveMode(res.themeLiveMode);
+    setThemes(sortThemesClient(res.themes || [], res.themeLiveMode));
+  };
+
+  const handleCopyThemeUrl = (theme: ThemeDefinition) => {
+    const origin = domainBase || (typeof window !== 'undefined' ? window.location.origin : '');
+    const slug = theme.customSlug || theme.id;
+    const url = theme.active ? `${origin}/` : `${origin}/t/${slug}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedThemeId(theme.id);
+    emitAdminChangePopup('Theme URL Copied', url);
+    setTimeout(() => setCopiedThemeId((prev) => (prev === theme.id ? null : prev)), 2000);
   };
 
   const handleTogglePin = async (theme: ThemeDefinition) => {
@@ -137,7 +204,10 @@ export function ThemesPage() {
     setWizardStep(10);
   };
 
-  const sortedFilteredThemes = sortThemesClient(themes).filter((t) => {
+  const liveCount = themes.filter((t) => t.active || (themeLiveMode === 'multiple' && Boolean(t.liveEnabled))).length;
+  const effectiveOrigin = domainBase || (typeof window !== 'undefined' ? window.location.origin : '');
+
+  const sortedFilteredThemes = sortThemesClient(themes, themeLiveMode).filter((t) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return `${t.name} ${t.tagline} ${t.purpose}`.toLowerCase().includes(q);
@@ -149,7 +219,7 @@ export function ThemesPage() {
         <div>
           <h1 className="text-2xl font-bold text-[#0F1028]">Theme Manager</h1>
           <p className="text-sm text-[#64748B]">
-            Your active public theme always appears <strong>1st</strong>, followed by <strong>Pinned (📌)</strong> themes. Rename, pin, preview, or open any theme in Website Builder.
+            Active Live themes glow in <strong className="text-[#16A34A]">Active Green</strong>. Run a <strong>Single Theme</strong> or <strong>Multiple Themes Live</strong> from one domain.
           </p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -178,6 +248,67 @@ export function ThemesPage() {
           </button>
         </div>
       </div>
+
+      {/* Single vs Multiple Live Themes on Same Domain Control Bar */}
+      <div className="fk-card p-4 flex flex-wrap items-center justify-between gap-3 border border-[#E2E8F0]">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#22C55E]/15 text-[#16A34A] flex items-center justify-center shrink-0">
+            <Globe className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm font-bold text-[#0F1028]">Domain Live Theme Mode</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#22C55E] text-white">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                {liveCount} {liveCount === 1 ? 'Theme' : 'Themes'} Live
+              </span>
+            </div>
+            <p className="text-xs text-[#64748B] truncate">
+              Single Domain Hosting: <span className="font-mono text-[#0F1028]">{effectiveOrigin}</span> — Primary at <code className="px-1 bg-[#F8F9FC] rounded">/</code> &amp; multi-live themes at <code className="px-1 bg-[#F8F9FC] rounded">/t/&lt;theme-id&gt;</code>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 rounded-xl bg-[#F8F9FC] border border-[#E2E8F0]">
+            <button
+              type="button"
+              onClick={() => handleSwitchLiveMode('single')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold transition ${
+                themeLiveMode === 'single'
+                  ? 'bg-[#22C55E] text-white shadow-xs'
+                  : 'text-[#64748B] hover:text-[#0F1028]'
+              }`}
+            >
+              Single Theme Live
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchLiveMode('multiple')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold transition ${
+                themeLiveMode === 'multiple'
+                  ? 'bg-[#22C55E] text-white shadow-xs'
+                  : 'text-[#64748B] hover:text-[#0F1028]'
+              }`}
+            >
+              Multiple Themes Live
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleToggleAllLive(liveCount < themes.length)}
+            className="h-9 px-3.5 rounded-xl border border-[#22C55E]/50 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs font-bold flex items-center gap-1.5 transition"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {liveCount < themes.length ? 'Make All Themes Live (Same Domain)' : 'Keep Only Primary Live'}
+          </button>
+        </div>
+      </div>
+
+      {error && wizardStep === 0 && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
+      )}
 
       {/* 10-Step Custom Theme ZIP Upload Wizard */}
       {wizardStep > 0 && (
@@ -328,16 +459,20 @@ export function ThemesPage() {
         </div>
       )}
 
-      {/* Theme Grid — Active Public Theme Always 1st, Pinned Next */}
+      {/* Theme Grid — Live Green Themes Always First, Pinned Next */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {sortedFilteredThemes.map((theme) => {
           const isEditing = editingId === theme.id;
+          const isLive = theme.active || (themeLiveMode === 'multiple' && Boolean(theme.liveEnabled));
+          const slug = theme.customSlug || theme.id;
+          const sameDomainPath = theme.active ? '/' : `/t/${slug}`;
+          const sameDomainUrl = `${effectiveOrigin}${sameDomainPath}`;
           return (
             <div
               key={theme.id}
               className={`fk-card p-5 flex flex-col justify-between gap-4 transition border-2 ${
-                theme.active
-                  ? 'border-[#22C55E] bg-[#F0FDF4]/35 shadow-md'
+                isLive
+                  ? 'border-[#22C55E] bg-[#F0FDF4]/60 shadow-[0_6px_24px_rgba(34,197,94,0.16)] ring-2 ring-[#22C55E]/25'
                   : theme.pinned
                     ? 'border-[#8543F8] bg-[#FAF8FF]'
                     : 'border-[#E2E8F0]'
@@ -361,11 +496,16 @@ export function ThemesPage() {
                         </span>
                       )}
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                          theme.active ? 'bg-[#22C55E] text-white' : 'bg-black/30 text-white'
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 ${
+                          isLive ? 'bg-[#22C55E] text-white shadow-sm' : 'bg-black/35 text-white'
                         }`}
                       >
-                        {theme.active ? '🟢 Live Public (1st)' : theme.previewBadge}
+                        {isLive && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                        {theme.active
+                          ? 'LIVE · Primary (/)'
+                          : isLive
+                            ? `LIVE · ${sameDomainPath}`
+                            : theme.previewBadge}
                       </span>
                     </div>
                   </div>
@@ -425,31 +565,113 @@ export function ThemesPage() {
                 )}
 
                 <p className="text-xs text-[#64748B] leading-relaxed">{theme.purpose}</p>
+
+                {/* Same-Domain Live Route URL Strip */}
+                <div
+                  className={`mt-3 px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-[11px] ${
+                    isLive
+                      ? 'bg-[#DCFCE7]/60 border-[#22C55E]/40 text-[#15803D]'
+                      : 'bg-[#F8F9FC] border-[#E2E8F0] text-[#64748B]'
+                  }`}
+                >
+                  <span className="font-mono truncate" title={sameDomainUrl}>
+                    {isLive ? `LIVE: ${sameDomainPath}` : `Domain URL: /t/${slug}`}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyThemeUrl(theme)}
+                      className="px-1.5 py-0.5 rounded bg-white/80 hover:bg-white border border-black/10 font-semibold text-[10px]"
+                      title="Copy Same-Domain URL"
+                    >
+                      {copiedThemeId === theme.id ? 'Copied!' : 'Copy'}
+                    </button>
+                    {isLive && (
+                      <a
+                        href={sameDomainPath}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-1.5 py-0.5 rounded bg-[#22C55E] text-white font-semibold text-[10px] hover:bg-[#16A34A]"
+                      >
+                        Open
+                      </a>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleActivate(theme.id)}
-                    disabled={theme.active}
-                    className={`flex-1 h-9 rounded-xl text-xs font-semibold transition ${
-                      theme.active
-                        ? 'bg-[#22C55E]/15 text-[#16A34A] cursor-default'
-                        : 'bg-[#6722DD] hover:bg-[#5A1BC8] text-white'
-                    }`}
-                  >
-                    {theme.active ? 'Live Public Theme' : 'Activate'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate(adminRoute(`website-builder?theme=${encodeURIComponent(theme.id)}`))}
-                    className="h-9 px-3 rounded-xl border border-[#8543F8]/40 bg-[#FAF8FF] hover:bg-[#F3EDFF] text-[#6722DD] text-xs font-semibold flex items-center gap-1"
-                    title="Edit full page in Elementor Website Builder"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" /> Edit Page
-                  </button>
-                </div>
+                {themeLiveMode === 'multiple' ? (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleThemeLive(theme)}
+                      className={`flex-1 h-9 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                        isLive
+                          ? 'bg-[#22C55E] hover:bg-[#16A34A] text-white shadow-sm'
+                          : 'bg-[#6722DD] hover:bg-[#5A1BC8] text-white'
+                      }`}
+                    >
+                      <Radio className="w-3.5 h-3.5" />
+                      {isLive ? 'LIVE ON (Turn Off)' : 'Go Live on Domain'}
+                    </button>
+                    {!theme.active && (
+                      <button
+                        type="button"
+                        onClick={() => handleActivate(theme.id)}
+                        className="h-9 px-2.5 rounded-xl border border-[#22C55E]/50 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs font-semibold"
+                        title="Make this the main Homepage (/) theme"
+                      >
+                        Set Home (/)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate(adminRoute(`website-builder?theme=${encodeURIComponent(theme.id)}`))}
+                      className="h-9 px-3 rounded-xl border border-[#8543F8]/40 bg-[#FAF8FF] hover:bg-[#F3EDFF] text-[#6722DD] text-xs font-semibold flex items-center gap-1"
+                      title="Edit full page in Elementor Website Builder"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" /> Edit
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleActivate(theme.id)}
+                      disabled={theme.active}
+                      className={`flex-1 h-9 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                        theme.active
+                          ? 'bg-[#22C55E] text-white shadow-sm cursor-default'
+                          : 'bg-[#6722DD] hover:bg-[#5A1BC8] text-white'
+                      }`}
+                    >
+                      {theme.active ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Active · Live Now
+                        </>
+                      ) : (
+                        'Activate Live'
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleThemeLive(theme)}
+                      className="h-9 px-2.5 rounded-xl border border-[#22C55E]/50 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] text-xs font-semibold"
+                      title="Run this theme Live alongside your primary theme on the same domain"
+                    >
+                      + Multi-Live
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(adminRoute(`website-builder?theme=${encodeURIComponent(theme.id)}`))}
+                      className="h-9 px-3 rounded-xl border border-[#8543F8]/40 bg-[#FAF8FF] hover:bg-[#F3EDFF] text-[#6722DD] text-xs font-semibold flex items-center gap-1"
+                      title="Edit full page in Elementor Website Builder"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" /> Edit
+                    </button>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-1.5 justify-between">
                   <button
@@ -489,7 +711,7 @@ export function ThemesPage() {
                   >
                     <Download className="w-3.5 h-3.5" />
                   </a>
-                  {!theme.active && !theme.isDefault && (
+                  {!isLive && !theme.isDefault && (
                     <button
                       type="button"
                       onClick={() => handleDelete(theme.id)}

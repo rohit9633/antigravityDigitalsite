@@ -645,3 +645,55 @@ test('16. Admin emergency recovery CLI updates password, revokes old sessions, a
   assert.equal(loginRes.status, 200);
   assert.equal(loginRes.data.admin.email, 'rohtjan4@gmail.com');
 });
+
+test('17. Single vs Multiple Live Themes on same domain (toggle-live, live-all, live-mode)', async () => {
+  // Switch to Multiple Themes Live mode
+  const multiMode = await req('/api/admin/themes/live-mode', {
+    method: 'POST',
+    body: JSON.stringify({ mode: 'multiple' })
+  });
+  assert.equal(multiMode.status, 200);
+  assert.equal(multiMode.data.themeLiveMode, 'multiple');
+
+  // Enable a second theme live on the same domain
+  const toggleDigi = await req('/api/admin/themes/digistore/toggle-live', {
+    method: 'POST',
+    body: JSON.stringify({ liveEnabled: true })
+  });
+  assert.equal(toggleDigi.status, 200);
+  assert.equal(toggleDigi.data.themeLiveMode, 'multiple');
+
+  // Public store serves digistore directly via same-domain theme parameter without preview=1
+  const digiStore = await req('/api/public/store?theme=digistore');
+  assert.equal(digiStore.status, 200);
+  assert.equal(digiStore.data.themeLiveMode, 'multiple');
+  assert.equal(digiStore.data.theme.id, 'digistore');
+  assert.ok(digiStore.data.liveThemes.length >= 2);
+
+  // Make ALL themes live simultaneously on the same domain
+  const liveAll = await req('/api/admin/themes/live-all', {
+    method: 'POST',
+    body: JSON.stringify({ live: true })
+  });
+  assert.equal(liveAll.status, 200);
+  assert.ok(liveAll.data.themes.every((t) => t.liveEnabled === true));
+
+  const sellproPublic = await req('/api/public/store?theme=sellpro');
+  assert.equal(sellproPublic.status, 200);
+  assert.equal(sellproPublic.data.theme.id, 'sellpro');
+  assert.equal(sellproPublic.data.liveThemes.length, liveAll.data.themes.length);
+
+  // Switch back to Single Theme Live mode
+  const singleMode = await req('/api/admin/themes/live-mode', {
+    method: 'POST',
+    body: JSON.stringify({ mode: 'single' })
+  });
+  assert.equal(singleMode.status, 200);
+  assert.equal(singleMode.data.themeLiveMode, 'single');
+
+  // In single mode, non-active theme URL falls back to the single active theme unless preview=1
+  const fallbackStore = await req('/api/public/store?theme=sellpro');
+  assert.equal(fallbackStore.status, 200);
+  assert.equal(fallbackStore.data.themeLiveMode, 'single');
+  assert.equal(fallbackStore.data.liveThemes.length, 1);
+});

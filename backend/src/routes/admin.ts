@@ -39,7 +39,16 @@ adminRouter.get('/dashboard', (req, res) => {
   const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : undefined;
   const granularity = (req.query.granularity as ChartGranularity) || 'auto';
   const analytics = getDashboardAnalytics(range, { startDate, endDate, granularity });
-  const themes = listDocs('themes');
+  const settings = getDoc<Record<string, any>>('websiteSettings', 'general') || {};
+  const themeLiveMode = settings.themeLiveMode === 'multiple' ? 'multiple' : 'single';
+  const themes = [...listDocs<Record<string, any>>('themes')].sort((a, b) => {
+    if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1;
+    if (themeLiveMode === 'multiple' && Boolean(a.liveEnabled) !== Boolean(b.liveEnabled)) {
+      return a.liveEnabled ? -1 : 1;
+    }
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    return 0;
+  });
   const buttons = listDocs<ButtonConfig>('buttons');
   const paymentConfig = getGatewayPublicConfig();
   const notifications = db
@@ -49,6 +58,7 @@ adminRouter.get('/dashboard', (req, res) => {
   res.json({
     ...analytics,
     themes,
+    themeLiveMode,
     primaryBuyButton: buttons.find((b) => b.id === 'btn-hero-buy') || buttons[0] || null,
     paymentConfig,
     notifications

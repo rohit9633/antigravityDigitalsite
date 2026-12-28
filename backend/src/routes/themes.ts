@@ -7,9 +7,25 @@ import { requireAuth, requirePermission, type AuthedRequest } from '../security/
 import { sanitizeUploadedHtml } from '../security/sanitize.js';
 import { buildSampleThemeZipBuffer, processUploadedThemeZip, updateThemeMappings } from '../services/themeZip.js';
 
-function sortThemes(list: ThemeDefinition[]): ThemeDefinition[] {
+function getThemeLiveMode(): 'single' | 'multiple' {
+  const settings = getDoc<Record<string, any>>('websiteSettings', 'general') || {};
+  return settings.themeLiveMode === 'multiple' ? 'multiple' : 'single';
+}
+
+function getDomainBase(): string {
+  const settings = getDoc<Record<string, any>>('websiteSettings', 'general') || {};
+  const url = String(settings.domainSettings?.websiteUrl || settings.domainSettings?.appUrl || '').trim();
+  return url ? url.replace(/\/+$/, '') : '';
+}
+
+function sortThemes(list: ThemeDefinition[], mode: 'single' | 'multiple' = getThemeLiveMode()): ThemeDefinition[] {
   return [...list].sort((a, b) => {
     if (a.active !== b.active) return a.active ? -1 : 1;
+    if (mode === 'multiple') {
+      const aLive = Boolean(a.liveEnabled);
+      const bLive = Boolean(b.liveEnabled);
+      if (aLive !== bLive) return aLive ? -1 : 1;
+    }
     if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
     return 0;
   });
@@ -22,8 +38,58 @@ const uploadZip = multer({
 });
 
 themesRouter.get('/', requireAuth, (_req, res) => {
-  const themes = sortThemes(listDocs<ThemeDefinition>('themes'));
-  res.json({ themes });
+  const themeLiveMode = getThemeLiveMode();
+  const themes = sortThemes(listDocs<ThemeDefinition>('themes'), themeLiveMode);
+  res.json({ themes, themeLiveMode, domainBase: getDomainBase() });
+});
+
+themesRouter.post('/live-mode', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
+  const mode = req.body?.mode === 'multiple' ? 'multiple' : 'single';
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  setDoc('websiteSettings', 'general', { ...settings, themeLiveMode: mode });
+
+  const themes = listDocs<ThemeDefinition>('themes');
+  if (mode === 'multiple') {
+    const anyLive = themes.some((t) => t.liveEnabled);
+    if (!anyLive) {
+      for (const t of themes) {
+        if (t.active) {
+          setDoc('themes', t.id, { ...t, liveEnabled: true });
+        }
+      }
+    }
+  } else {
+    for (const t of themes) {
+      setDoc('themes', t.id, { ...t, liveEnabled: Boolean(t.active) });
+    }
+  }
+
+  writeAuditLog(req.admin!.email, 'theme_live_mode_changed', 'themes', { mode }, req.ip || '');
+  res.json({
+    ok: true,
+    themeLiveMode: mode,
+    themes: sortThemes(listDocs<ThemeDefinition>('themes'), mode)
+  });
+});
+
+themesRouter.post('/live-all', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
+  const enableAll = req.body?.live !== false;
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  setDoc('websiteSettings', 'general', { ...settings, themeLiveMode: 'multiple' });
+
+  const themes = listDocs<ThemeDefinition>('themes');
+  for (const t of themes) {
+    const nextLive = enableAll ? true : Boolean(t.active);
+    const badge = t.active ? 'Active' : nextLive ? 'Live' : t.isCustom ? 'Custom ZIP' : t.previewBadge === 'Live' ? 'Ready' : t.previewBadge;
+    setDoc('themes', t.id, { ...t, liveEnabled: nextLive, previewBadge: badge });
+  }
+
+  writeAuditLog(req.admin!.email, 'theme_live_all_toggled', 'themes', { enableAll }, req.ip || '');
+  res.json({
+    ok: true,
+    themeLiveMode: 'multiple' as const,
+    themes: sortThemes(listDocs<ThemeDefinition>('themes'), 'multiple')
+  });
 });
 
 themesRouter.get('/sample-zip', (_req, res) => {
@@ -82,9 +148,25 @@ themesRouter.post('/:id/activate', requireAuth, requirePermission('themes'), (re
     return;
   }
 
+  const mode = getThemeLiveMode();
   for (const t of themes) {
-    t.active = t.id === target.id;
-    t.previewBadge = t.id === target.id ? 'Active' : t.isCustom ? 'Custom ZIP' : t.previewBadge === 'Active' ? 'Ready' : t.previewBadge;
+    const isTarget = t.id === target.id;
+    t.active = isTarget;
+    if (mode === 'single') {
+      t.liveEnabled = isTarget;
+    } else if (isTarget) {
+      t.liveEnabled = true;
+    }
+    const isLive = isTarget || (mode === 'multiple' && Boolean(t.liveEnabled));
+    t.previewBadge = isTarget
+      ? 'Active'
+      : isLive
+        ? 'Live'
+        : t.isCustom
+          ? 'Custom ZIP'
+          : t.previewBadge === 'Active' || t.previewBadge === 'Live'
+            ? 'Ready'
+            : t.previewBadge;
     setDoc('themes', t.id, t);
   }
 
@@ -102,8 +184,86 @@ themesRouter.post('/:id/activate', requireAuth, requirePermission('themes'), (re
     setDoc('websitePublished', 'home', pub);
   }
 
-  writeAuditLog(req.admin!.email, 'theme_activated', 'themes', { themeId: target.id }, req.ip || '');
-  res.json({ ok: true, themes: sortThemes(listDocs<ThemeDefinition>('themes')) });
+  writeAuditLog(req.admin!.email, 'theme_activated', 'themes', { themeId: target.id, mode }, req.ip || '');
+  res.json({ ok: true, themeLiveMode: mode, themes: sortThemes(listDocs<ThemeDefinition>('themes'), mode) });
+});
+
+themesRouter.post('/:id/toggle-live', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
+  const themes = listDocs<ThemeDefinition>('themes');
+  const target = themes.find((t) => t.id === req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'Theme not found.' });
+    return;
+  }
+
+  const nextLive = req.body?.liveEnabled !== undefined ? Boolean(req.body.liveEnabled) : !(target.liveEnabled || target.active);
+
+  // Turning ON a theme's live status enables multiple mode if another theme is already active
+  const settings = (getDoc<Record<string, any>>('websiteSettings', 'general') || {}) as Record<string, any>;
+  let mode: 'single' | 'multiple' = settings.themeLiveMode === 'multiple' ? 'multiple' : 'single';
+  if (nextLive && mode === 'single' && !target.active) {
+    mode = 'multiple';
+    setDoc('websiteSettings', 'general', { ...settings, themeLiveMode: 'multiple' });
+  }
+
+  if (!nextLive) {
+    const remainingLive = themes.filter((t) => t.id !== target.id && (t.liveEnabled || t.active));
+    if (remainingLive.length === 0) {
+      res.status(400).json({ error: 'At least one theme must stay Live on your domain.' });
+      return;
+    }
+    if (target.active) {
+      const replacement = remainingLive[0];
+      replacement.active = true;
+      replacement.liveEnabled = true;
+      replacement.previewBadge = 'Active';
+      setDoc('themes', replacement.id, replacement);
+
+      const draft = getDoc<Record<string, unknown>>('websiteDrafts', 'home');
+      if (draft) {
+        draft.themeId = replacement.id;
+        draft.updatedAt = new Date().toISOString();
+        setDoc('websiteDrafts', 'home', draft);
+      }
+      const pub = getDoc<Record<string, unknown>>('websitePublished', 'home');
+      if (pub) {
+        pub.themeId = replacement.id;
+        pub.publishedAt = new Date().toISOString();
+        setDoc('websitePublished', 'home', pub);
+      }
+    }
+  }
+
+  // Ensure existing primary active theme stays liveEnabled when switching into multiple mode
+  if (mode === 'multiple') {
+    for (const t of themes) {
+      if (t.id !== target.id && t.active && !t.liveEnabled) {
+        setDoc('themes', t.id, { ...t, liveEnabled: true });
+      }
+    }
+  }
+
+  const updatedTarget: ThemeDefinition = {
+    ...target,
+    active: nextLive ? target.active : false,
+    liveEnabled: nextLive,
+    previewBadge:
+      nextLive && target.active
+        ? 'Active'
+        : nextLive
+          ? 'Live'
+          : target.isCustom
+            ? 'Custom ZIP'
+            : 'Ready'
+  };
+  setDoc('themes', target.id, updatedTarget);
+
+  writeAuditLog(req.admin!.email, 'theme_live_toggled', 'themes', { themeId: target.id, liveEnabled: nextLive }, req.ip || '');
+  res.json({
+    ok: true,
+    themeLiveMode: mode,
+    themes: sortThemes(listDocs<ThemeDefinition>('themes'), mode)
+  });
 });
 
 themesRouter.post('/:id/pin', requireAuth, requirePermission('themes'), (req: AuthedRequest, res) => {
@@ -149,6 +309,13 @@ themesRouter.put('/:id', requireAuth, requirePermission('themes'), (req: AuthedR
     ...existing,
     name: typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : existing.name,
     tagline: typeof req.body?.tagline === 'string' ? req.body.tagline : existing.tagline,
+    customSlug:
+      typeof req.body?.customSlug === 'string'
+        ? req.body.customSlug
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, '-')
+            .replace(/^-|-$/g, '')
+        : existing.customSlug,
     pinned: req.body?.pinned !== undefined ? Boolean(req.body.pinned) : existing.pinned,
     palette: req.body?.palette || existing.palette
   };
@@ -198,8 +365,8 @@ themesRouter.delete('/:id', requireAuth, requirePermission('themes'), (req, res)
     res.status(404).json({ error: 'Theme not found.' });
     return;
   }
-  if (theme.active || theme.isDefault) {
-    res.status(400).json({ error: 'Active or default system theme cannot be deleted.' });
+  if (theme.active || (getThemeLiveMode() === 'multiple' && theme.liveEnabled) || theme.isDefault) {
+    res.status(400).json({ error: 'Active, Live, or default system theme cannot be deleted.' });
     return;
   }
   deleteDoc('themes', theme.id);

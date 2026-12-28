@@ -52,6 +52,8 @@ export function App() {
           <Routes>
             {/* Public Storefront Routes */}
             <Route path="/" element={<StorefrontApp />} />
+            <Route path="/t/:themeSlug" element={<StorefrontApp />} />
+            <Route path="/theme/:themeSlug" element={<StorefrontApp />} />
             <Route path="/product/:slug" element={<StorefrontApp />} />
             <Route path="/category/:slug" element={<StorefrontApp />} />
             <Route path="/landing/:slug" element={<StorefrontApp />} />
